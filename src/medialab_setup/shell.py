@@ -82,3 +82,10 @@ class Shell:
 
     def path_exists(self, path: Path) -> bool:
         return path.exists()
+
+    def resolve_host(self, name: str) -> str | None:
+        """The IPv4 address a host name resolves to, or None when it does not resolve."""
+        try:
+            return socket.gethostbyname(name)
+        except OSError:
+            return None

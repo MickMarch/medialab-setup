@@ -44,12 +44,14 @@ files; it never imports a service package.
 - `bindings.py`: (target, key) to answers-field table; owners first; `KEY_PAIRS` from `docs/secrets.md`.
 - `generate.py`: collect existing values, render every target, write all.
 - `guides.py`: per asked credential, the console URL, click path, shape and which live check applies.
+- `vpn_kind.py`: `VpnKind` (WireGuard key, WireGuard file, OpenVPN), the fields and required fields per kind, inference for installs made before kinds.
+- `vpn_config.py`: apply the kind to the answers (protocol, `custom` for a file, unused fields empty) and own `gluetun/wireguard/wg0.conf`: validate, resolve a host-name endpoint, install, remove for other kinds, move the legacy overlay path. Never prints the file.
 - `checks.py`: `CredentialChecker`, read-only TMDB/Jellyfin/Discord calls; offline is a warning.
 - `prompts.py`: `Prompter` protocol, questionary implementation, guide rendering, browser opener.
 - `answers_file.py`: `.medialab-setup/answers.toml` read/write, non-secret only.
 - `collect.py`: phase Collect; precedence existing > answers file > prompt; express/custom.
 - `report.py`: Rich tables for answers and files; values shown only for non-secrets.
-- `shell.py`: `Shell`, the host boundary (processes, ports, disk, local HTTP); `FakeShell` in tests.
+- `shell.py`: `Shell`, the host boundary (processes, ports, disk, local HTTP, host-name lookup); `FakeShell` in tests.
 - `preflight.py`: phase Preflight; prerequisite table with winget ids and download URLs; engine, submodule, port and host-qBittorrent rows.
 - `setup_flow.py`: phase order, `SetupOptions`, `SetupContext`, one runner per phase; `--skip-host`, `--stop-after`.
 - `scripts.py`: Git Bash resolution (never WSL bash), the bin/ script and compose commands, `run_or_raise`.

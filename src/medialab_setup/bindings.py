@@ -11,6 +11,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from medialab_setup.vpn_kind import (
+    ADDRESSES_FIELD,
+    CONFIG_PATH_FIELD,
+    COUNTRIES_FIELD,
+    KIND_FIELD,
+    OPENVPN_PASSWORD_FIELD,
+    OPENVPN_USER_FIELD,
+    PRIVATE_KEY_FIELD,
+    PROVIDER_FIELD,
+    VpnKind,
+    required_for,
+)
 from medialab_setup.workspace import GLUETUN_TARGET, ROOT_TARGET
 
 DOWNLOADER = "torrent-downloader"
@@ -50,6 +62,9 @@ BINDINGS: tuple[Binding, ...] = (
     Binding(GLUETUN_TARGET, "VPN_SERVICE_PROVIDER", "vpn_service_provider"),
     Binding(GLUETUN_TARGET, "VPN_TYPE", "vpn_type"),
     Binding(GLUETUN_TARGET, "WIREGUARD_PRIVATE_KEY", "wireguard_private_key"),
+    Binding(GLUETUN_TARGET, "WIREGUARD_ADDRESSES", "wireguard_addresses"),
+    Binding(GLUETUN_TARGET, "OPENVPN_USER", "openvpn_user"),
+    Binding(GLUETUN_TARGET, "OPENVPN_PASSWORD", "openvpn_password"),
     Binding(GLUETUN_TARGET, "SERVER_COUNTRIES", "server_countries"),
 )
 
@@ -87,11 +102,17 @@ ASKED_FIELDS: tuple[str, ...] = (
     "discord_guild_id",
     "discord_notify_webhook_url",
     "web_password",
-    "vpn_service_provider",
-    "vpn_type",
-    "wireguard_private_key",
-    "server_countries",
+    # The kind comes first: it decides which of the fields after it are asked.
+    KIND_FIELD,
+    PROVIDER_FIELD,
+    PRIVATE_KEY_FIELD,
+    ADDRESSES_FIELD,
+    CONFIG_PATH_FIELD,
+    OPENVPN_USER_FIELD,
+    OPENVPN_PASSWORD_FIELD,
+    COUNTRIES_FIELD,
 )
+# Required whatever the VPN kind; `required_fields` adds the kind's own.
 REQUIRED_FIELDS: tuple[str, ...] = (
     "media_host_dir",
     "tmdb_api_key",
@@ -99,5 +120,9 @@ REQUIRED_FIELDS: tuple[str, ...] = (
     "discord_token",
     "discord_guild_id",
     "web_password",
-    "wireguard_private_key",
+    KIND_FIELD,
 )
+
+
+def required_fields(kind: VpnKind | None) -> tuple[str, ...]:
+    return REQUIRED_FIELDS + required_for(kind)

@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Bring your own VPN (MickMarch/medialab#174). Setup first asks how the VPN
+  provider issues credentials: a WireGuard key, a WireGuard config file, or
+  OpenVPN. Only that kind's fields are asked, and the rest are written empty
+  in `gluetun/vpn.env` so gluetun treats them as unset. The kind is kept in
+  the answers file and inferred for existing installs.
+- WireGuard config files are checked (interface key and address, peer key and
+  endpoint) and installed at `gluetun/wireguard/wg0.conf`. A host name in the
+  endpoint is resolved to its IP, which gluetun requires. The wizard takes the
+  file as an upload.
+- The wizard shows a credential-kind select and only the selected kind's
+  fields.
+- When the doctor stays red, gluetun's own error lines are added to the
+  report, so a wrong provider name or rejected key shows in gluetun's words.
+
+### Changed
+
+- VPN help text is provider-neutral; NordVPN steps moved to the workspace's
+  `docs/vpn-providers.md`.
+- `gluetun/wireguard/wg0.conf` is removed for the key and OpenVPN kinds, since
+  gluetun reads it for every provider and a native provider fails while it is
+  present. `update` moves a config from the retired `gluetun/wg0.conf` overlay
+  path for `custom` installs, and its snapshot and rollback cover both paths.
+
 ## [0.5.1] - 2026-11-20
 
 ### Fixed

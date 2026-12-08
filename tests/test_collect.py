@@ -8,11 +8,15 @@ from pydantic import SecretStr
 
 from medialab_setup.answers import Answers
 from medialab_setup.answers_file import write_answers
-from medialab_setup.bindings import ASKED_FIELDS, REQUIRED_FIELDS, Binding
+from medialab_setup.bindings import ASKED_FIELDS, Binding, required_fields
 from medialab_setup.checks import CheckResult, CredentialChecker
 from medialab_setup.collect import CollectError, Mode, Source, collect
 from medialab_setup.guides import Check, guide_for
+from medialab_setup.vpn_kind import KIND_FIELD, VpnKind, applies
 from medialab_setup.workspace import GLUETUN_TARGET, ROOT_TARGET, Workspace
+
+# The fixture install answers with a WireGuard key, the kind most tests walk through.
+KEY_KIND_REQUIRED = required_fields(VpnKind.WIREGUARD_KEY)
 
 FIXTURE_BINDINGS = (
     Binding(ROOT_TARGET, "MEDIA_HOST_DIR", "media_host_dir"),
@@ -38,7 +42,9 @@ def _title(field: str) -> str:
 
 
 def _full_script() -> dict[str, list[str]]:
-    return {_title(name): [f"value-{name}"] for name in REQUIRED_FIELDS}
+    script = {_title(name): [f"value-{name}"] for name in KEY_KIND_REQUIRED}
+    script[_title(KIND_FIELD)] = [VpnKind.WIREGUARD_KEY.value]
+    return script
 
 
 def test_express_asks_only_required_missing_fields(workspace_root: Path) -> None:
@@ -52,7 +58,7 @@ def test_express_asks_only_required_missing_fields(workspace_root: Path) -> None
         bindings=FIXTURE_BINDINGS,
     )
     assert _title("media_host_dir") not in prompter.asked
-    assert set(prompter.asked) == {_title(n) for n in REQUIRED_FIELDS if n != "media_host_dir"}
+    assert set(prompter.asked) == {_title(n) for n in KEY_KIND_REQUIRED if n != "media_host_dir"}
     assert collected.sources["media_host_dir"] is Source.EXISTING
     assert collected.sources["tmdb_api_key"] is Source.PROMPT
     assert collected.sources["timezone"] is Source.DEFAULT
@@ -96,7 +102,7 @@ def test_failed_check_reprompts_until_accepted(workspace_root: Path) -> None:
 def test_offline_check_is_a_warning_not_a_block(workspace_root: Path) -> None:
     script = _full_script()
     checker = FakeChecker(
-        {f"value-{n}": CheckResult.offline(OSError("down")) for n in REQUIRED_FIELDS}
+        {f"value-{n}": CheckResult.offline(OSError("down")) for n in KEY_KIND_REQUIRED}
     )
     collected = collect(
         Workspace(workspace_root),
@@ -172,7 +178,7 @@ def test_custom_asks_every_field_and_unbound_template_keys(workspace_root: Path)
         bindings=FIXTURE_BINDINGS,
     )
     for name in ASKED_FIELDS:
-        assert _title(name) in prompter.asked
+        assert (_title(name) in prompter.asked) == applies(name, VpnKind.WIREGUARD_KEY)
     assert "svc-a: TUNABLE" in prompter.asked
     assert "svc-a: API_KEY" in prompter.asked
     assert "root: TZ" in prompter.asked
@@ -204,7 +210,7 @@ def test_secret_values_never_appear_in_notes(workspace_root: Path) -> None:
         bindings=FIXTURE_BINDINGS,
     )
     joined = "\n".join(prompter.notes)
-    for name in REQUIRED_FIELDS:
+    for name in KEY_KIND_REQUIRED:
         if guide_for(name).secret:
             assert f"value-{name}" not in joined
 

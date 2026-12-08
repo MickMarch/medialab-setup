@@ -26,6 +26,9 @@ GLUETUN_TARGET = "gluetun"
 GLUETUN_DIR = "gluetun"
 GLUETUN_ENV_FILE = "vpn.env"
 GLUETUN_ENV_EXAMPLE_FILE = "vpn.env.example"
+# gluetun mounts this directory read-only and reads wg0.conf from it for every provider.
+WIREGUARD_DIR = "wireguard"
+WIREGUARD_CONFIG_FILE = "wg0.conf"
 STATE_DIR = ".medialab-setup"
 BACKUP_DIR = "backup"
 BACKUP_TIMESTAMP_FORMAT = "%Y%m%dT%H%M%SZ"
@@ -58,6 +61,15 @@ class Workspace:
     @property
     def state_dir(self) -> Path:
         return self.root / STATE_DIR
+
+    @property
+    def wireguard_config_path(self) -> Path:
+        return self.root / GLUETUN_DIR / WIREGUARD_DIR / WIREGUARD_CONFIG_FILE
+
+    @property
+    def legacy_wireguard_config_path(self) -> Path:
+        """Where the retired compose.wgfile.yml overlay read the config from."""
+        return self.root / GLUETUN_DIR / WIREGUARD_CONFIG_FILE
 
     @cached_property
     def backup_dir(self) -> Path:

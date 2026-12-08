@@ -15,6 +15,7 @@ from typing import Any
 from pydantic import BaseModel, SecretStr
 
 from medialab_setup.bindings import GENERATED_FIELDS
+from medialab_setup.vpn_kind import VpnKind
 
 SECRET_BYTES = 32
 # How a container reaches a service on the Docker Desktop host.
@@ -59,11 +60,18 @@ class Answers(BaseModel):
     discord_notify_webhook_url: SecretStr | None = None
     web_password: SecretStr | None = None
 
-    # Asked: VPN provider block.
+    # Asked: how the VPN provider issues credentials, then that kind's fields.
+    vpn_credential_kind: VpnKind | None = None
     vpn_service_provider: str | None = None
-    vpn_type: str | None = None
     wireguard_private_key: SecretStr | None = None
+    wireguard_addresses: str | None = None
+    wireguard_config_path: str | None = None
+    openvpn_user: str | None = None
+    openvpn_password: SecretStr | None = None
     server_countries: str | None = None
+
+    # Derived from the credential kind.
+    vpn_type: str | None = None
 
     # Generated: never asked.
     orchestrator_api_key: SecretStr | None = None

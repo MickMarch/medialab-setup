@@ -13,7 +13,7 @@ from rich.table import Table
 
 from medialab_setup.answers_file import answers_path, write_answers
 from medialab_setup.checks import CredentialChecker
-from medialab_setup.collect import Collected, Mode, collect
+from medialab_setup.collect import Collected, CollectError, Mode, collect
 from medialab_setup.generate import render_all, write_all
 from medialab_setup.host import HostPhase, HostRow
 from medialab_setup.jellyfin_client import (
@@ -38,6 +38,7 @@ from medialab_setup.scripts import (
     wait_for_doctor,
 )
 from medialab_setup.shell import Shell
+from medialab_setup.vpn_config import WireguardConfigError, sync_wireguard_config
 from medialab_setup.workspace import Workspace
 
 MINIMUM_FREE_BYTES = 50 * 1024**3
@@ -138,6 +139,12 @@ def run_generate(ctx: SetupContext) -> None:
     answers = ctx.collected.answers
     rendered = render_all(ctx.workspace, answers)
     ctx.console.print(files_table(ctx.workspace, rendered))
+    try:
+        vpn = sync_wireguard_config(ctx.workspace, answers, ctx.shell, dry_run=ctx.options.dry_run)
+    except WireguardConfigError as exc:
+        raise CollectError(f"WireGuard config: {exc}") from exc
+    for note in vpn.notes:
+        ctx.console.print(note)
     folders = media_folders(answers.media_host_dir) if answers.media_host_dir else []
     if folders:
         free = ctx.shell.disk_free_bytes(folders[0].parent)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from medialab_setup.collect import CollectError
-from medialab_setup.guides import GUIDES, Guide, guide_for
+from medialab_setup.guides import GUIDES, Choice, Guide, guide_for
 from medialab_setup.wizard.log import LineLog
 
 EXTRA_FIELD_PREFIX = "extra__"
@@ -48,6 +48,11 @@ class WebPrompter:
     def secret(self, message: str, has_current: bool, help_text: str) -> str:
         self._once(message)
         return self._lookup(message, "")
+
+    def choose(self, message: str, choices: tuple[Choice, ...], default: str) -> str:
+        self._once(message)
+        value = self._lookup(message, default)
+        return value if value in {choice.value for choice in choices} else default
 
     def confirm(self, message: str, default: bool) -> bool:
         return False

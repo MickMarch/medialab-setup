@@ -11,8 +11,10 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
-from medialab_setup.bindings import ASKED_FIELDS, BINDINGS, REQUIRED_FIELDS
+from medialab_setup.answers import Answers
+from medialab_setup.bindings import ASKED_FIELDS, BINDINGS, REQUIRED_FIELDS, required_fields
 from medialab_setup.checks import CredentialChecker
 from medialab_setup.envfile import EnvTemplate
 from medialab_setup.generate import collect_existing
@@ -21,6 +23,21 @@ from medialab_setup.host import HostPhase, HostRow
 from medialab_setup.jellyfin_client import JellyfinClient
 from medialab_setup.preflight import PREREQUISITES, Preflight, Row
 from medialab_setup.shell import Shell
+from medialab_setup.vpn_config import (
+    CONFIG_ENCODING,
+    WireguardConfigError,
+    upload_path,
+    validate,
+    with_inferred_kind,
+)
+from medialab_setup.vpn_kind import (
+    CONFIG_PATH_FIELD,
+    KIND_FIELD,
+    VpnKind,
+    kinds_for,
+    parse_kind,
+    required_for,
+)
 from medialab_setup.wizard.log import LineLog
 from medialab_setup.wizard.prompter import WebPrompter, extra_field_name
 from medialab_setup.wizard.repair import owning_service, start_repair
@@ -75,6 +92,8 @@ class FieldView:
     required: bool
     current_state: str
     current_value: str
+    # The credential kinds that show this field; empty means every kind.
+    kinds: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -86,19 +105,31 @@ class ExtraView:
     help_text: str
 
 
+def _existing_answers(workspace: Workspace) -> Answers:
+    return with_inferred_kind(
+        collect_existing(workspace, BINDINGS), workspace.wireguard_config_path
+    )
+
+
 def field_views(workspace: Workspace) -> list[FieldView]:
-    existing = collect_existing(workspace, BINDINGS)
+    existing = _existing_answers(workspace)
     views: list[FieldView] = []
     for name in ASKED_FIELDS:
         guide = guide_for(name)
         value = existing.plain_value(name) or ""
+        if name == CONFIG_PATH_FIELD:
+            value = str(workspace.wireguard_config_path) if value else ""
         if not value:
             state, shown = STATE_EMPTY, ""
-        elif guide.secret:
+        elif guide.secret or guide.upload:
             state, shown = STATE_SET, ""
         else:
             state, shown = STATE_SET, value
-        views.append(FieldView(name, guide, name in REQUIRED_FIELDS, state, shown))
+        kinds = tuple(kind.value for kind in kinds_for(name))
+        required = name in REQUIRED_FIELDS or any(
+            name in required_for(kind) for kind in kinds_for(name)
+        )
+        views.append(FieldView(name, guide, required, state, shown, kinds))
     return views
 
 
@@ -125,12 +156,38 @@ def extra_views(workspace: Workspace) -> list[ExtraView]:
 
 
 def missing_required(form: dict[str, str], workspace: Workspace) -> list[str]:
-    existing = collect_existing(workspace, BINDINGS)
+    existing = _existing_answers(workspace)
+    kind = parse_kind(form.get(KIND_FIELD)) or existing.vpn_credential_kind
     return [
         guide_for(name).title
-        for name in REQUIRED_FIELDS
+        for name in required_fields(kind)
         if not form.get(name, "").strip() and not (existing.plain_value(name) or "")
     ]
+
+
+async def read_form(request: Request, workspace: Workspace) -> tuple[dict[str, str], list[str]]:
+    """The submitted fields as text. An uploaded WireGuard config is checked and kept
+    under the state directory; its field then carries that path."""
+    form: dict[str, str] = {}
+    errors: list[str] = []
+    for name, value in (await request.form()).multi_items():
+        if not isinstance(value, StarletteUploadFile):
+            form[name] = str(value)
+            continue
+        content = await value.read()
+        if not content:
+            continue
+        try:
+            text = content.decode(CONFIG_ENCODING)
+            validate(text)
+        except (UnicodeDecodeError, WireguardConfigError) as exc:
+            errors.append(f"{guide_for(name).title}: {exc}")
+            continue
+        saved = upload_path(workspace)
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_text(text, encoding=CONFIG_ENCODING)
+        form[name] = str(saved)
+    return form, errors
 
 
 def create_app(state: WizardState) -> FastAPI:
@@ -238,9 +295,11 @@ def create_app(state: WizardState) -> FastAPI:
         dependencies=[Depends(require_token)],
     )
     async def submit(request: Request) -> Response:
-        form = {k: str(v) for k, v in (await request.form()).items()}
+        form, upload_errors = await read_form(request, state.workspace)
         if state.fix:
             return _submit_fix(request, form)
+        if parse_kind(form.get(KIND_FIELD)) is not VpnKind.WIREGUARD_FILE:
+            form.pop(CONFIG_PATH_FIELD, None)
         missing = missing_required(form, state.workspace)
         rejected = [
             guide_for(name).title
@@ -249,9 +308,11 @@ def create_app(state: WizardState) -> FastAPI:
             and guide_for(name).check is not None
             and _rejected(state.checker, name, form[name].strip())
         ]
-        errors = [f"{title} is required" for title in missing] + [
-            f"{title} was rejected by the service" for title in rejected
-        ]
+        errors = (
+            upload_errors
+            + [f"{title} is required" for title in missing]
+            + [f"{title} was rejected by the service" for title in rejected]
+        )
         if errors:
             return render(
                 request,

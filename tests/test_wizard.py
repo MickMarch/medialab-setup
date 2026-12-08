@@ -7,13 +7,15 @@ from fakes import FakeShell
 from fastapi.testclient import TestClient
 from markupsafe import escape
 
-from medialab_setup.bindings import ASKED_FIELDS, REQUIRED_FIELDS
+from medialab_setup.bindings import ASKED_FIELDS, REQUIRED_FIELDS, required_fields
 from medialab_setup.checks import CheckResult, CredentialChecker
 from medialab_setup.collect import CollectError
 from medialab_setup.envfile import parse_env_values
 from medialab_setup.guides import Check, guide_for
 from medialab_setup.jellyfin_client import JellyfinClient, Library
 from medialab_setup.preflight import JELLYFIN_HEALTH_URL
+from medialab_setup.vpn_config import upload_path
+from medialab_setup.vpn_kind import KIND_FIELD, VpnKind
 from medialab_setup.wizard.app import (
     IDLE_TIMEOUT_SECONDS,
     TOKEN_COOKIE,
@@ -96,7 +98,8 @@ def _enter(client: TestClient, state: WizardState) -> None:
 
 
 def _full_form(media: Path) -> dict[str, str]:
-    form = {name: f"value-{name}" for name in REQUIRED_FIELDS}
+    form = {name: f"value-{name}" for name in required_fields(VpnKind.WIREGUARD_KEY)}
+    form[KIND_FIELD] = VpnKind.WIREGUARD_KEY.value
     form["media_host_dir"] = media.as_posix()
     return form
 
@@ -430,3 +433,82 @@ def test_fix_fails_when_the_service_still_rejects_the_key(workspace_root: Path) 
     state.run.thread.join(timeout=10)
     assert state.run.state is RunState.FAILED
     assert "still rejected" in (state.run.error or "")
+
+
+WIREGUARD_CONFIG = (
+    "[Interface]\nPrivateKey = cHJpdmF0ZQ==\nAddress = 10.64.0.2/32\n\n"
+    "[Peer]\nPublicKey = cHVibGlj\nEndpoint = 198.51.100.7:51820\n"
+)
+
+
+def _file_kind_form(media: Path) -> dict[str, str]:
+    form = {name: f"value-{name}" for name in REQUIRED_FIELDS if name != KIND_FIELD}
+    form[KIND_FIELD] = VpnKind.WIREGUARD_FILE.value
+    form["media_host_dir"] = media.as_posix()
+    return form
+
+
+def test_credentials_page_offers_the_vpn_kinds_and_tags_each_kinds_fields(
+    workspace_root: Path,
+) -> None:
+    client, state = _client(workspace_root)
+    _enter(client, state)
+    html = client.get("/credentials").text
+    assert 'enctype="multipart/form-data"' in html
+    assert f'<select id="{KIND_FIELD}"' in html
+    for kind in VpnKind:
+        assert f'value="{kind.value}"' in html
+    assert 'id="field-wireguard_private_key" data-kinds="wireguard_key"' in html
+    assert 'id="field-server_countries" data-kinds="wireguard_key openvpn"' in html
+    assert 'id="field-wireguard_config_path" data-kinds="wireguard_file"' in html
+    assert 'name="wireguard_config_path" type="file"' in html
+    assert 'id="field-tmdb_api_key">' in html
+
+
+def test_submit_requires_only_the_chosen_kinds_fields(workspace_root: Path, tmp_path: Path) -> None:
+    client, state = _client(workspace_root)
+    _enter(client, state)
+    form = {name: f"value-{name}" for name in REQUIRED_FIELDS}
+    form[KIND_FIELD] = VpnKind.OPENVPN.value
+    form["media_host_dir"] = (tmp_path / "media").as_posix()
+    html = client.post("/credentials", data=form).text
+    assert f"{guide_for('openvpn_user').title} is required" in html
+    assert f"{guide_for('wireguard_private_key').title} is required" not in html
+    assert state.run is None
+
+
+def test_an_invalid_uploaded_config_is_refused(workspace_root: Path, tmp_path: Path) -> None:
+    client, state = _client(workspace_root)
+    _enter(client, state)
+    response = client.post(
+        "/credentials",
+        data=_file_kind_form(tmp_path / "media"),
+        files={"wireguard_config_path": ("wg0.conf", b"[Interface]\n", "text/plain")},
+    )
+    assert "has no PrivateKey" in response.text
+    assert state.run is None
+
+
+def test_an_uploaded_config_is_installed_by_the_run(workspace_root: Path, tmp_path: Path) -> None:
+    client, state = _client(workspace_root)
+    _enter(client, state)
+    response = client.post(
+        "/credentials",
+        data=_file_kind_form(tmp_path / "media"),
+        files={"wireguard_config_path": ("wg0.conf", WIREGUARD_CONFIG.encode(), "text/plain")},
+    )
+    assert response.status_code == 303
+    assert state.run is not None and state.run.thread is not None
+    state.run.thread.join(timeout=10)
+    assert state.run.state is RunState.SUCCEEDED, state.run.log.lines
+    assert state.workspace.wireguard_config_path.read_text() == WIREGUARD_CONFIG
+    assert not upload_path(state.workspace).exists()
+    assert "cHJpdmF0ZQ==" not in client.get("/events?after=0").text
+
+
+def test_web_prompter_chooses_from_the_form() -> None:
+    prompter = WebPrompter({KIND_FIELD: VpnKind.OPENVPN.value}, LineLog())
+    guide = guide_for(KIND_FIELD)
+    assert prompter.choose(guide.title, guide.choices, default="x") == VpnKind.OPENVPN.value
+    unknown = WebPrompter({KIND_FIELD: "nope"}, LineLog())
+    assert unknown.choose(guide.title, guide.choices, default="x") == "x"

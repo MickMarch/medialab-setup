@@ -360,3 +360,52 @@ def test_dry_run_update_contacts_no_jellyfin(workspace_root: Path) -> None:
     _with_jellyfin_key(ctx, workspace_root)
     run_update(ctx)
     assert FakeJellyfin.instances == []
+
+
+LEGACY_CONFIG = "[Interface]\nPrivateKey = a\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = b\n"
+
+
+def _custom_install(root: Path, shell: FakeShell, **options: object) -> UpdateContext:
+    ctx = _ctx(root, shell, **options)
+    ctx.bindings = (
+        *FIXTURE_BINDINGS,
+        Binding(GLUETUN_TARGET, "VPN_SERVICE_PROVIDER", "vpn_service_provider"),
+    )
+    (root / "gluetun" / "vpn.env").write_text("VPN_SERVICE_PROVIDER=custom\n")
+    (root / "gluetun" / "wg0.conf").write_text(LEGACY_CONFIG)
+    return ctx
+
+
+def test_update_moves_a_legacy_wireguard_config_into_the_mount(workspace_root: Path) -> None:
+    ctx = _custom_install(workspace_root, _shell())
+    run_update(ctx)
+    moved = workspace_root / "gluetun" / "wireguard" / "wg0.conf"
+    assert moved.read_text() == LEGACY_CONFIG
+    assert not (workspace_root / "gluetun" / "wg0.conf").exists()
+    assert "compose.wgfile.yml is no longer used" in ctx.console.export_text()
+
+
+def test_rollback_puts_the_legacy_wireguard_config_back(workspace_root: Path) -> None:
+    shell = _shell()
+    shell.expect_stream(DOCTOR, 1)
+    ctx = _custom_install(workspace_root, shell)
+    with pytest.raises(RolledBack):
+        run_update(ctx)
+    assert (workspace_root / "gluetun" / "wg0.conf").read_text() == LEGACY_CONFIG
+    assert not (workspace_root / "gluetun" / "wireguard" / "wg0.conf").exists()
+
+
+def test_update_removes_a_stray_config_for_a_native_provider(workspace_root: Path) -> None:
+    ctx = _ctx(workspace_root, _shell())
+    ctx.bindings = (
+        *FIXTURE_BINDINGS,
+        Binding(GLUETUN_TARGET, "VPN_SERVICE_PROVIDER", "vpn_service_provider"),
+    )
+    (workspace_root / "gluetun" / "vpn.env").write_text(
+        "VPN_SERVICE_PROVIDER=nordvpn\nWIREGUARD_PRIVATE_KEY=w\n"
+    )
+    stray = workspace_root / "gluetun" / "wireguard" / "wg0.conf"
+    stray.parent.mkdir()
+    stray.write_text(LEGACY_CONFIG)
+    run_update(ctx)
+    assert not stray.exists()

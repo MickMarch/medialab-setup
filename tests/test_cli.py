@@ -32,7 +32,9 @@ def _real_workspace(root: Path, tmdb: str = "t") -> None:
         (root / svc).mkdir()
         (root / svc / ".env.example").write_text(COMPLETE_ENVS[svc].format(tmdb=""))
         (root / svc / ".env").write_text(COMPLETE_ENVS[svc].format(tmdb=tmdb))
-    (root / "gluetun" / "vpn.env").write_text("WIREGUARD_PRIVATE_KEY=k\n")
+    (root / "gluetun" / "vpn.env").write_text(
+        "VPN_SERVICE_PROVIDER=nordvpn\nWIREGUARD_PRIVATE_KEY=k\n"
+    )
 
 
 def test_help_lists_tool_name() -> None:
