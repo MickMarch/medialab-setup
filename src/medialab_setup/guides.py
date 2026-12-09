@@ -8,6 +8,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
+from medialab_setup.vpn_kind import (
+    ADDRESSES_FIELD,
+    CONFIG_PATH_FIELD,
+    COUNTRIES_FIELD,
+    KIND_FIELD,
+    OPENVPN_PASSWORD_FIELD,
+    OPENVPN_USER_FIELD,
+    PRIVATE_KEY_FIELD,
+    PROVIDER_FIELD,
+    VpnKind,
+)
+
+GLUETUN_PROVIDERS_URL = "https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers"
+PROVIDER_NOTES_URL = "https://github.com/MickMarch/medialab/blob/main/docs/vpn-providers.md"
+
 
 class Check(str, Enum):
     """Which live, read-only validation applies to a credential."""
@@ -15,6 +30,12 @@ class Check(str, Enum):
     TMDB = "tmdb"
     JELLYFIN = "jellyfin"
     DISCORD = "discord"
+
+
+@dataclass(frozen=True)
+class Choice:
+    value: str
+    label: str
 
 
 @dataclass(frozen=True)
@@ -26,6 +47,10 @@ class Guide:
     looks_like: str
     check: Check | None = None
     secret: bool = True
+    # A fixed set of answers, shown as a select instead of a text field.
+    choices: tuple[Choice, ...] = ()
+    # The wizard takes a file upload for this field instead of a typed path.
+    upload: bool = False
 
 
 GUIDES: tuple[Guide, ...] = (
@@ -114,39 +139,109 @@ GUIDES: tuple[Guide, ...] = (
         looks_like="any strong passphrase",
     ),
     Guide(
-        field="vpn_service_provider",
-        title="VPN provider (gluetun name)",
-        url="https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers",
-        steps=("The gluetun provider name, for example nordvpn, mullvad, protonvpn.",),
-        looks_like="nordvpn",
-        secret=False,
-    ),
-    Guide(
-        field="vpn_type",
-        title="VPN protocol",
-        url=None,
-        steps=("wireguard unless the provider only offers openvpn.",),
-        looks_like="wireguard",
-        secret=False,
-    ),
-    Guide(
-        field="wireguard_private_key",
-        title="WireGuard private key",
-        url="https://my.nordaccount.com/dashboard/nordvpn/manual-configuration/",
+        field=KIND_FIELD,
+        title="How your VPN provider gives you credentials",
+        url=PROVIDER_NOTES_URL,
         steps=(
-            "NordVPN: account site, NordVPN, Manual setup, generate an access token.",
-            "Run: curl -s -u token:TOKEN https://api.nordvpn.com/v1/users/services/credentials",
-            "Copy nordlynx_private_key from the response.",
-            "Other providers issue the key on their WireGuard configuration page.",
-            "No VPN account password is ever collected.",
+            "WireGuard key: your provider shows a WireGuard private key on its manual-setup page "
+            "(NordVPN, Surfshark, Proton, Windscribe and others).",
+            "WireGuard config file: your provider lets you download a .conf file "
+            "(Mullvad, Proton, AirVPN, IVPN and most others).",
+            "OpenVPN: your provider only supports OpenVPN here (PIA, ExpressVPN, IPVanish, "
+            "PureVPN and others).",
+            "Pick WireGuard whenever your provider offers it: it is faster and never needs "
+            "your account password.",
+        ),
+        looks_like="WireGuard key",
+        secret=False,
+        choices=(
+            Choice(VpnKind.WIREGUARD_KEY.value, "WireGuard key"),
+            Choice(VpnKind.WIREGUARD_FILE.value, "WireGuard config file (.conf)"),
+            Choice(VpnKind.OPENVPN.value, "OpenVPN username and password"),
+        ),
+    ),
+    Guide(
+        field=PROVIDER_FIELD,
+        title="VPN provider (gluetun name)",
+        url=GLUETUN_PROVIDERS_URL,
+        steps=(
+            "Your provider's name as gluetun spells it; the linked list has one page per provider.",
+            "Lower case; a few names contain spaces, such as private internet access.",
+        ),
+        looks_like="mullvad",
+        secret=False,
+    ),
+    Guide(
+        field=PRIVATE_KEY_FIELD,
+        title="WireGuard private key",
+        url=PROVIDER_NOTES_URL,
+        steps=(
+            "Open your provider's manual or router setup page and choose WireGuard.",
+            "Generate or reveal the private key for a new device and copy it.",
+            "The linked notes give the exact steps for common providers.",
+            "This key is not your account password and can be revoked from the provider's site.",
         ),
         looks_like="44 base64 characters ending in =",
     ),
     Guide(
-        field="server_countries",
+        field=ADDRESSES_FIELD,
+        title="WireGuard address (if your provider lists one)",
+        url=GLUETUN_PROVIDERS_URL,
+        steps=(
+            "Some providers assign the tunnel an address along with the key; it is on the same "
+            "setup page, or in the Address line of a downloaded config.",
+            "Leave empty when your provider's gluetun page does not ask for it.",
+        ),
+        looks_like="10.64.222.21/32",
+        secret=False,
+    ),
+    Guide(
+        field=CONFIG_PATH_FIELD,
+        title="WireGuard config file",
+        url=PROVIDER_NOTES_URL,
+        steps=(
+            "Download a WireGuard configuration for one server from your provider's site.",
+            "Give the full path to the downloaded .conf file; setup checks it and copies it "
+            "into the workspace.",
+            "A server name in the Endpoint line is resolved to its IP address, which gluetun "
+            "requires.",
+        ),
+        looks_like="C:/Users/you/Downloads/wg0.conf",
+        secret=False,
+        upload=True,
+    ),
+    Guide(
+        field=OPENVPN_USER_FIELD,
+        title="OpenVPN username",
+        url=PROVIDER_NOTES_URL,
+        steps=(
+            "Many providers issue separate OpenVPN credentials on their manual-setup page; "
+            "use those when offered.",
+            "Some providers (PrivateVPN, for one) use your account login here.",
+        ),
+        looks_like="the service username from your provider",
+        secret=False,
+    ),
+    Guide(
+        field=OPENVPN_PASSWORD_FIELD,
+        title="OpenVPN password",
+        url=PROVIDER_NOTES_URL,
+        steps=(
+            "Use the OpenVPN service password when your provider issues one.",
+            "If your provider has no separate OpenVPN credentials, this is your account "
+            "password. It is stored only in gluetun/vpn.env on this machine. WireGuard avoids "
+            "this; prefer it when your provider offers it.",
+        ),
+        looks_like="the service password from your provider",
+    ),
+    Guide(
+        field=COUNTRIES_FIELD,
         title="VPN exit country",
         url=None,
-        steps=("A country gluetun knows for your provider, for example Canada.",),
+        steps=(
+            "A country your provider has servers in, for example Canada.",
+            "Leave empty to let gluetun pick.",
+        ),
         looks_like="Canada",
         secret=False,
     ),

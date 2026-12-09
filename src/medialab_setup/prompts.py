@@ -10,7 +10,7 @@ from typing import Protocol
 import questionary
 from rich.console import Console
 
-from medialab_setup.guides import Guide
+from medialab_setup.guides import Choice, Guide
 
 KEEP_CURRENT_HINT = "Enter keeps the current value"
 EXAMPLE_PREFIX = "e.g. "
@@ -25,6 +25,7 @@ def hint(help_text: str, *extra: str) -> str:
 class Prompter(Protocol):
     def text(self, message: str, default: str, help_text: str) -> str: ...
     def secret(self, message: str, has_current: bool, help_text: str) -> str: ...
+    def choose(self, message: str, choices: tuple[Choice, ...], default: str) -> str: ...
     def confirm(self, message: str, default: bool) -> bool: ...
     def note(self, text: str) -> None: ...
 
@@ -51,6 +52,12 @@ class QuestionaryPrompter:
         instruction = hint(help_text, KEEP_CURRENT_HINT) if has_current else hint(help_text)
         answer = questionary.password(message, instruction=instruction).ask()
         return "" if answer is None else str(answer)
+
+    def choose(self, message: str, choices: tuple[Choice, ...], default: str) -> str:
+        self._require_tty()
+        options = [questionary.Choice(title=choice.label, value=choice.value) for choice in choices]
+        answer = questionary.select(message, choices=options, default=default).ask()
+        return default if answer is None else str(answer)
 
     def confirm(self, message: str, default: bool) -> bool:
         self._require_tty()

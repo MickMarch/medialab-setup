@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from rich.console import Console
 from rich.table import Table
@@ -36,6 +37,12 @@ from medialab_setup.scripts import (
     wait_for_doctor,
 )
 from medialab_setup.shell import Shell
+from medialab_setup.vpn_config import (
+    move_legacy_config,
+    sync_wireguard_config,
+    with_inferred_kind,
+    with_vpn_kind,
+)
 from medialab_setup.workspace import Workspace
 
 SNAPSHOT_FILE = "snapshot.json"
@@ -197,6 +204,16 @@ def snapshot(ctx: UpdateContext) -> None:
     versions = ctx.workspace.root / VERSIONS_FILE
     if versions.exists():
         shutil.copy2(versions, backup / VERSIONS_FILE)
+    for config in _wireguard_configs(ctx.workspace):
+        if config.exists():
+            dest = backup / config.relative_to(ctx.workspace.root)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(config, dest)
+
+
+def _wireguard_configs(workspace: Workspace) -> tuple[Path, ...]:
+    """Migration may move or remove these, so a rollback puts them back as they were."""
+    return (workspace.legacy_wireguard_config_path, workspace.wireguard_config_path)
 
 
 def rollback(ctx: UpdateContext) -> None:
@@ -210,6 +227,13 @@ def rollback(ctx: UpdateContext) -> None:
         saved = backup / target.env_path.relative_to(ctx.workspace.root)
         if saved.exists():
             shutil.copy2(saved, target.env_path)
+    for config in _wireguard_configs(ctx.workspace):
+        saved = backup / config.relative_to(ctx.workspace.root)
+        if saved.exists():
+            config.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(saved, config)
+        else:
+            config.unlink(missing_ok=True)
     apply(ctx)
     green = wait_for_doctor(ctx.shell, ctx.workspace, ctx.console.print)
     state = "green" if green else "still failing"
@@ -233,7 +257,12 @@ def fetch(ctx: UpdateContext) -> None:
 
 def migrate_config(ctx: UpdateContext) -> Table:
     """Append template keys the live .env files lack; flag keys the template dropped."""
-    answers = collect_existing(ctx.workspace, ctx.bindings).with_generated()
+    answers = with_vpn_kind(
+        with_inferred_kind(
+            collect_existing(ctx.workspace, ctx.bindings),
+            ctx.workspace.wireguard_config_path,
+        )
+    ).with_generated()
     rendered = render_all(ctx.workspace, answers, ctx.bindings, removed_keys=ctx.removed_keys)
     table = Table(title="Config migration")
     table.add_column("File")
@@ -266,6 +295,10 @@ def migrate_config(ctx: UpdateContext) -> Table:
         )
     if not ctx.options.dry_run:
         write_all(ctx.workspace, rendered)
+        notes = move_legacy_config(ctx.workspace, answers).notes
+        notes += sync_wireguard_config(ctx.workspace, answers, ctx.shell).notes
+        for note in notes:
+            ctx.console.print(note)
     return table
 
 

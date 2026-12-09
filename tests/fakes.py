@@ -7,9 +7,12 @@ from collections import deque
 from collections.abc import Mapping
 from pathlib import Path
 
+from medialab_setup.guides import Choice
 from medialab_setup.shell import Shell
 
 GIB = 1024**3
+# A required question re-asked this often with nothing scripted would loop forever.
+MAX_UNSCRIPTED_ASKS = 5
 DEFAULT_COMMANDS = frozenset({"git", "uv", "docker", "winget", "bash"})
 
 
@@ -22,7 +25,9 @@ class FakeShell(Shell):
         existing_paths: set[Path] | None = None,
         http: Mapping[str, str | None] | None = None,
         free_bytes: int = 500 * GIB,
+        hosts: Mapping[str, str] | None = None,
     ) -> None:
+        self.hosts = dict(hosts or {})
         self.commands = set(DEFAULT_COMMANDS if commands is None else commands)
         self.open_ports = set(open_ports or set())
         self.existing_paths = set(existing_paths or set())
@@ -86,6 +91,9 @@ class FakeShell(Shell):
     def http_get_text(self, url: str) -> str | None:
         return self.http.get(url)
 
+    def resolve_host(self, name: str) -> str | None:
+        return self.hosts.get(name)
+
     def path_exists(self, path: Path) -> bool:
         return path in self.existing_paths
 
@@ -103,13 +111,21 @@ class ScriptedPrompter:
     def _pop(self, message: str) -> str:
         self.asked.append(message)
         queue = self.script.get(message)
-        return queue.popleft() if queue else ""
+        if queue:
+            return queue.popleft()
+        if self.asked.count(message) > MAX_UNSCRIPTED_ASKS:
+            raise AssertionError(f"asked {message!r} repeatedly with no scripted answer")
+        return ""
 
     def text(self, message: str, default: str, help_text: str) -> str:
         return self._pop(message) or default
 
     def secret(self, message: str, has_current: bool, help_text: str) -> str:
         return self._pop(message)
+
+    def choose(self, message: str, choices: tuple[Choice, ...], default: str) -> str:
+        value = self._pop(message)
+        return value if value in {choice.value for choice in choices} else default
 
     def confirm(self, message: str, default: bool) -> bool:
         self.confirmed.append(message)
