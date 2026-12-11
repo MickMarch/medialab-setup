@@ -6,6 +6,7 @@ import json
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NoReturn
 
 from rich.console import Console
 from rich.table import Table
@@ -31,6 +32,7 @@ from medialab_setup.prompts import Prompter
 from medialab_setup.scripts import (
     BUILD_SCRIPT,
     VERSIONS_FILE,
+    ScriptError,
     compose_up_command,
     run_or_raise,
     script_command,
@@ -76,7 +78,7 @@ class UpdateError(RuntimeError):
 
 
 class RolledBack(RuntimeError):
-    """Verify failed after apply and the previous state was restored."""
+    """Apply or verify failed and the previous state was restored."""
 
 
 @dataclass(frozen=True)
@@ -369,13 +371,20 @@ def run_update(ctx: UpdateContext) -> bool:
     ctx.console.rule("migrate")
     ctx.console.print(migrate_config(ctx))
     ctx.console.rule("apply")
-    apply(ctx)
+    try:
+        apply(ctx)
+    except ScriptError as failure:
+        _restore_or_raise(ctx, str(failure))
     ctx.console.rule("verify")
     if wait_for_doctor(ctx.shell, ctx.workspace, ctx.console.print):
         ctx.console.rule("teardown")
         teardown_discover(ctx, discover_host_dir)
         return True
+    _restore_or_raise(ctx, "doctor failed after update")
+
+
+def _restore_or_raise(ctx: UpdateContext, reason: str) -> NoReturn:
     if not ctx.options.rollback:
-        raise UpdateError("doctor failed after update; --no-rollback left the new state in place")
+        raise UpdateError(f"{reason}; --no-rollback left the new state in place")
     rollback(ctx)
-    raise RolledBack("doctor failed after update; previous state restored")
+    raise RolledBack(f"{reason}; previous state restored")

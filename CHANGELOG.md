@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `update` rolls back when the build or `docker compose up` fails, not only when
+  the doctor stays red, so a failed apply no longer leaves the stack half down
+  (MickMarch/medialab#178). `--no-rollback` still leaves the new state.
+
 ## [0.6.0] - 2026-12-09
 
 ### Added

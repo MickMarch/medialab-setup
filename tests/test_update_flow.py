@@ -215,6 +215,37 @@ def test_no_rollback_leaves_new_state(workspace_root: Path) -> None:
     assert "checkout --quiet --detach" not in " ".join(_git_calls(ctx))
 
 
+COMPOSE_UP = " up -d"
+
+
+def test_failed_compose_up_rolls_back_to_snapshot(workspace_root: Path) -> None:
+    shell = _shell()
+    shell.expect_stream(COMPOSE_UP, 1, 0)
+    ctx = _ctx(workspace_root, shell)
+    with pytest.raises(RolledBack, match="docker compose up exited 1"):
+        run_update(ctx)
+    assert f"checkout --quiet --detach {ROOT_SHA}" in _git_calls(ctx)
+    assert sum(1 for c in _streamed(ctx) if c.endswith(COMPOSE_UP)) == 2
+
+
+def test_failed_build_rolls_back_to_snapshot(workspace_root: Path) -> None:
+    shell = _shell()
+    shell.expect_stream("medialab-build.sh", 1, 0)
+    ctx = _ctx(workspace_root, shell)
+    with pytest.raises(RolledBack, match="exited 1"):
+        run_update(ctx)
+    assert f"checkout --quiet --detach {ROOT_SHA}" in _git_calls(ctx)
+
+
+def test_failed_apply_with_no_rollback_leaves_new_state(workspace_root: Path) -> None:
+    shell = _shell()
+    shell.expect_stream(COMPOSE_UP, 1)
+    ctx = _ctx(workspace_root, shell, rollback=False)
+    with pytest.raises(UpdateError, match="no-rollback"):
+        run_update(ctx)
+    assert "checkout --quiet --detach" not in " ".join(_git_calls(ctx))
+
+
 def test_to_ref_is_used_as_target(workspace_root: Path) -> None:
     shell = _shell()
     shell.expect("ls-tree v9 -- svc-a", stdout=f"160000 commit {NEW_SHA}\tsvc-a\n")
