@@ -72,7 +72,7 @@ def git_bash_path(path: Path) -> str:
 TASKS_DIR = r"C:\Windows\System32\Tasks"
 
 
-def _task_exists(name: str) -> str:
+def task_exists_check(name: str) -> str:
     """Visible through Get-ScheduledTask, or, for a SYSTEM task a user may not read,
     through the task file: a missing file is ItemNotFound, an unreadable one is access denied."""
     return (
@@ -93,7 +93,7 @@ def host_steps(workspace: Workspace, shell: Shell) -> tuple[HostStep, ...]:
     return (
         HostStep(
             name="Jellyfin at boot (SYSTEM task)",
-            check=_task_exists(JELLYFIN_TASK),
+            check=task_exists_check(JELLYFIN_TASK),
             apply=(
                 '$action = New-ScheduledTaskAction -Execute "C:\\Program Files\\Jellyfin\\Server\\jellyfin.exe" '
                 "-Argument '--service --datadir \"C:\\ProgramData\\Jellyfin\\Server\"' "
@@ -123,7 +123,7 @@ def host_steps(workspace: Workspace, shell: Shell) -> tuple[HostStep, ...]:
         ),
         HostStep(
             name="Lock desktop at logon",
-            check=_task_exists(LOCK_TASK),
+            check=task_exists_check(LOCK_TASK),
             apply=(
                 '$action = New-ScheduledTaskAction -Execute "rundll32.exe" -Argument "user32.dll,LockWorkStation"\n'
                 '$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\\$env:USERNAME"\n'
@@ -157,7 +157,7 @@ def host_steps(workspace: Workspace, shell: Shell) -> tuple[HostStep, ...]:
         ),
         HostStep(
             name="Doctor after logon",
-            check=_task_exists(DOCTOR_TASK),
+            check=task_exists_check(DOCTOR_TASK),
             apply=(
                 f'$bash = "{bash}"\n'
                 f"$action = New-ScheduledTaskAction -Execute $bash -Argument "
@@ -171,7 +171,7 @@ def host_steps(workspace: Workspace, shell: Shell) -> tuple[HostStep, ...]:
         ),
         HostStep(
             name="Credential check (toast when a key fails)",
-            check=_task_exists(CREDENTIAL_TASK),
+            check=task_exists_check(CREDENTIAL_TASK),
             apply=(
                 f'$bash = "{bash}"\n'
                 f"$action = New-ScheduledTaskAction -Execute $bash -Argument "

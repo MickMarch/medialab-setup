@@ -512,3 +512,30 @@ def test_web_prompter_chooses_from_the_form() -> None:
     assert prompter.choose(guide.title, guide.choices, default="x") == VpnKind.OPENVPN.value
     unknown = WebPrompter({KIND_FIELD: "nope"}, LineLog())
     assert unknown.choose(guide.title, guide.choices, default="x") == "x"
+
+
+def test_backup_is_offered_off_and_turns_on_and_off(workspace_root: Path, tmp_path: Path) -> None:
+    client, state = _client(workspace_root)
+    _host_ready(state.shell, HOST_OK_FRAGMENTS)
+    _enter(client, state)
+    _finish_run(client, state, tmp_path / "media")
+    assert "Daily job database backup" in client.get("/result").text
+    assert "Turn on" in client.get("/result").text
+
+    folder = tmp_path / "drive"
+    folder.mkdir()
+    html = client.post("/host/backup/on", data={"folder": str(folder)}).text
+    assert "Turn off" in html
+    assert any("medialab-backup.sh enable" in args[-1] for args in state.shell.runs)
+
+    html = client.post("/host/backup/off").text
+    assert "Turn on" in html
+    assert any("medialab-backup.sh disable" in args[-1] for args in state.shell.runs)
+
+
+def test_backup_refuses_a_missing_folder(workspace_root: Path, tmp_path: Path) -> None:
+    client, state = _client(workspace_root)
+    _enter(client, state)
+    html = client.post("/host/backup/on", data={"folder": str(tmp_path / "nope")}).text
+    assert "does not exist" in html
+    assert not any("medialab-backup.sh" in args[-1] for args in state.shell.runs)

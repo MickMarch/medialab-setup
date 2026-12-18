@@ -12,6 +12,7 @@ from rich.console import Console
 from rich.table import Table
 
 from medialab_setup.answers_file import answers_path, write_answers
+from medialab_setup.backup import BackupPhase
 from medialab_setup.checks import CredentialChecker
 from medialab_setup.collect import Collected, CollectError, Mode, collect
 from medialab_setup.generate import render_all, write_all
@@ -227,6 +228,15 @@ def run_host(ctx: SetupContext) -> None:
         interactive=ctx.options.interactive,
         opener=ctx.opener,
     ).run()
+    rows.append(
+        BackupPhase(
+            ctx.workspace,
+            ctx.shell,
+            ctx.prompter,
+            dry_run=ctx.options.dry_run,
+            interactive=ctx.options.interactive,
+        ).offer()
+    )
     ctx.console.print(host_table(rows))
 
 

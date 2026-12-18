@@ -14,6 +14,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from medialab_setup.answers import Answers
+from medialab_setup.backup import BackupPhase, suggested_folder
 from medialab_setup.bindings import ASKED_FIELDS, BINDINGS, REQUIRED_FIELDS, required_fields
 from medialab_setup.checks import CredentialChecker
 from medialab_setup.envfile import EnvTemplate
@@ -400,6 +401,8 @@ def create_app(state: WizardState) -> FastAPI:
             web_ui_url=WEB_UI_URL,
             host_setup_doc=HOST_SETUP_DOC,
             host_rows=[] if state.fix else _host_status(state),
+            backup_row=None if state.fix else _backup(state).status(),
+            backup_folder=suggested_folder(),
             fix=state.fix,
         )
 
@@ -419,6 +422,28 @@ def create_app(state: WizardState) -> FastAPI:
             interactive=True,
         ).run()
         return render(request, "partials/host_rows.html", host_rows=_host_status(state))
+
+    @app.post(
+        "/host/backup/on",
+        response_class=HTMLResponse,
+        response_model=None,
+        dependencies=[Depends(require_token)],
+    )
+    def backup_on(request: Request, folder: str = Form("")) -> HTMLResponse:
+        row = _backup(state).enable(folder.strip())
+        return render(request, "partials/backup.html", backup_row=row, backup_folder=folder.strip())
+
+    @app.post(
+        "/host/backup/off",
+        response_class=HTMLResponse,
+        response_model=None,
+        dependencies=[Depends(require_token)],
+    )
+    def backup_off(request: Request) -> HTMLResponse:
+        row = _backup(state).disable()
+        return render(
+            request, "partials/backup.html", backup_row=row, backup_folder=suggested_folder()
+        )
 
     @app.post(
         "/done",
@@ -446,6 +471,12 @@ def _host_status(state: WizardState) -> list[HostRow]:
     return HostPhase(
         state.workspace, state.shell, WebPrompter({}, _scratch_log()), interactive=False
     ).status()
+
+
+def _backup(state: WizardState) -> BackupPhase:
+    return BackupPhase(
+        state.workspace, state.shell, WebPrompter({}, _scratch_log()), interactive=False
+    )
 
 
 def _rejected(checker: CredentialChecker, name: str, value: str) -> bool:
