@@ -20,6 +20,9 @@
   <p class="muted">So the whole stack is up after a reboot with nobody at the keyboard: Jellyfin runs as a system task at boot, the desktop locks right after automatic logon, Docker Desktop starts on sign-in, the doctor records a log after logon, and the web UI is reachable from your LAN. Design and verification: <code>{{ host_setup_doc }}</code>.</p>
   {% include "partials/host_rows.html" %}
 </div>
+<div class="panel">
+  {% include "partials/backup.html" %}
+</div>
 {% endif %}
 <div class="panel">
   <details><summary class="toggle">Full log</summary>

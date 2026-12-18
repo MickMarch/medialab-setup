@@ -1,0 +1,13 @@
+<div id="backup-step">
+  <h3>Daily job database backup <span class="muted">(optional)</span></h3>
+  <p class="muted">Copies jobs, follows and the watchlist every day at 04:00 to a folder you pick, ideally one Google Drive uploads. The newest 14 are kept. Turn it on or off here at any time, or with <code>bin/medialab-backup.sh</code>.</p>
+  <p class="{{ 'ok' if backup_row.outcome.value in ('ok', 'applied') else ('fail' if backup_row.outcome.value == 'failed' else 'muted') }}">{{ backup_row.detail }}</p>
+  {% if backup_row.outcome.value in ('ok', 'applied') %}
+    <button hx-post="/host/backup/off" hx-target="#backup-step" hx-swap="outerHTML">Turn off</button>
+  {% else %}
+    <form hx-post="/host/backup/on" hx-target="#backup-step" hx-swap="outerHTML" class="actions">
+      <input name="folder" value="{{ backup_folder }}" placeholder="G:\My Drive\medialab-backups" size="40">
+      <button type="submit">Turn on</button>
+    </form>
+  {% endif %}
+</div>
