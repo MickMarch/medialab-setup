@@ -21,7 +21,7 @@ from medialab_setup.host import (
     task_exists_check,
 )
 from medialab_setup.prompts import Prompter
-from medialab_setup.scripts import bash_executable
+from medialab_setup.scripts import ScriptError, bash_executable
 from medialab_setup.shell import Shell
 from medialab_setup.workspace import Workspace
 
@@ -45,6 +45,13 @@ BACKUP_FOLDER_NAME = "medialab-backups"
 EXIT_OK = 0
 EXIT_TARGET_FAILED = 2
 OFF_DETAIL = "off; turn on any time with bin/medialab-backup.sh enable <folder>"
+CHECK_OK = "ok"
+SCRIPT_ENABLE = "enable"
+SCRIPT_DISABLE = "disable"
+UNC_PREFIX = "\\\\"
+# Enable runs the first backup; a hung copy to an offline drive must not hang setup.
+SCRIPT_TIMEOUT_SECONDS = 300
+SCRIPT_UNFINISHED = -1
 
 
 def suggested_folder(drive_root: Path = GOOGLE_DRIVE_ROOT) -> str:
@@ -74,7 +81,7 @@ class BackupPhase:
         completed = self.shell.run(
             [POWERSHELL, *POWERSHELL_FLAGS, "-Command", task_exists_check(BACKUP_TASK)]
         )
-        return completed.returncode == 0 and completed.stdout.strip() == "ok"
+        return completed.returncode == 0 and completed.stdout.strip() == CHECK_OK
 
     def status(self) -> HostRow:
         if self.is_enabled():
@@ -96,13 +103,10 @@ class BackupPhase:
         return self.enable(folder)
 
     def enable(self, folder: str) -> HostRow:
-        if not folder or not Path(folder).is_dir():
-            return HostRow(
-                Outcome.FAILED,
-                BACKUP_STEP_NAME,
-                f"folder {folder or '(none)'} does not exist; create it, then run setup again",
-            )
-        completed = self._script("enable", folder)
+        refusal = _folder_refusal(folder)
+        if refusal:
+            return HostRow(Outcome.FAILED, BACKUP_STEP_NAME, refusal)
+        completed = self._script(SCRIPT_ENABLE, folder)
         if completed.returncode == EXIT_OK:
             return HostRow(Outcome.APPLIED, BACKUP_STEP_NAME, f"on; daily copy to {folder}")
         if completed.returncode == EXIT_TARGET_FAILED:
@@ -111,16 +115,50 @@ class BackupPhase:
                 BACKUP_STEP_NAME,
                 f"on, but the first copy to {folder} failed; kept locally, retried daily",
             )
-        reason = (completed.stderr or completed.stdout).strip().splitlines()
-        return HostRow(Outcome.FAILED, BACKUP_STEP_NAME, reason[-1] if reason else "enable failed")
+        reason = _last_line(completed, "enable failed")
+        if completed.returncode != SCRIPT_UNFINISHED and self.is_enabled():
+            return HostRow(
+                Outcome.APPLIED,
+                BACKUP_STEP_NAME,
+                f"on, but the first snapshot failed: {reason}; retried daily",
+            )
+        return HostRow(Outcome.FAILED, BACKUP_STEP_NAME, reason)
 
     def disable(self) -> HostRow:
-        self._script("disable")
+        completed = self._script(SCRIPT_DISABLE)
+        if completed.returncode != EXIT_OK:
+            return HostRow(
+                Outcome.FAILED, BACKUP_STEP_NAME, _last_line(completed, "disable failed")
+            )
         return HostRow(Outcome.SKIPPED, BACKUP_STEP_NAME, OFF_DETAIL)
 
     def _script(self, *args: str) -> subprocess.CompletedProcess[str]:
         repo = git_bash_path(self.workspace.root)
         command = " ".join(shlex.quote(part) for part in (BACKUP_SCRIPT, *args))
-        return self.shell.run(
-            [bash_executable(self.shell), "-lc", f"cd {shlex.quote(repo)} && {command}"]
-        )
+        try:
+            return self.shell.run(
+                [bash_executable(self.shell), "-lc", f"cd {shlex.quote(repo)} && {command}"],
+                timeout=SCRIPT_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired:
+            detail = f"{BACKUP_SCRIPT} did not finish in {SCRIPT_TIMEOUT_SECONDS} s"
+        except ScriptError as exc:
+            detail = str(exc)
+        return subprocess.CompletedProcess([BACKUP_SCRIPT], SCRIPT_UNFINISHED, "", detail)
+
+
+def _folder_refusal(folder: str) -> str | None:
+    """Why a folder cannot be the target, or None. The script runs from the repo
+    under Git Bash, so only a full drive-letter path means the same thing there."""
+    if folder.startswith(UNC_PREFIX):
+        return "a network folder is not supported; pick a folder on a drive letter"
+    if not (PureWindowsPath(folder).is_absolute() or Path(folder).is_absolute()):
+        return f"{folder or '(none)'} is not a full path, like G:\\My Drive\\medialab-backups"
+    if not Path(folder).is_dir():
+        return f"folder {folder} does not exist; create it, then try again"
+    return None
+
+
+def _last_line(completed: subprocess.CompletedProcess[str], fallback: str) -> str:
+    lines = (completed.stderr or completed.stdout).strip().splitlines()
+    return lines[-1] if lines else fallback

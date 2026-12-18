@@ -401,7 +401,7 @@ def create_app(state: WizardState) -> FastAPI:
             web_ui_url=WEB_UI_URL,
             host_setup_doc=HOST_SETUP_DOC,
             host_rows=[] if state.fix else _host_status(state),
-            backup_row=_backup(state).status(),
+            backup_row=None if state.fix else _backup(state).status(),
             backup_folder=suggested_folder(),
             fix=state.fix,
         )

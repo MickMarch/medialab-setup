@@ -1,5 +1,6 @@
 """Optional daily job database backup in setup (MickMarch/medialab#185)."""
 
+import subprocess
 from pathlib import Path
 
 from fakes import FakeShell, ScriptedPrompter
@@ -105,3 +106,50 @@ def test_disable_runs_the_script(workspace_root: Path) -> None:
 def test_suggests_google_drive_only_when_present(tmp_path: Path) -> None:
     assert suggested_folder(tmp_path / "missing") == ""
     assert suggested_folder(tmp_path).endswith("medialab-backups")
+
+
+def test_a_relative_folder_is_refused(workspace_root: Path) -> None:
+    shell = _shell()
+    row = _phase(workspace_root, shell, ScriptedPrompter()).enable("backups")
+    assert row.outcome is Outcome.FAILED
+    assert _enable_runs(shell) == []
+
+
+def test_a_network_folder_is_refused(workspace_root: Path) -> None:
+    shell = _shell()
+    row = _phase(workspace_root, shell, ScriptedPrompter()).enable(r"\\server\share\x")
+    assert row.outcome is Outcome.FAILED
+    assert "network" in row.detail
+    assert _enable_runs(shell) == []
+
+
+def test_first_snapshot_failed_but_task_registered_reads_as_on(
+    workspace_root: Path, tmp_path: Path
+) -> None:
+    shell = _shell(enabled=True)
+    shell.expect("medialab-backup.sh enable", returncode=EXIT_NO_SNAPSHOT)
+    row = _phase(workspace_root, shell, ScriptedPrompter()).enable(str(tmp_path))
+    assert row.outcome is Outcome.APPLIED
+    assert "first snapshot failed" in row.detail
+
+
+def test_a_failed_disable_is_reported(workspace_root: Path) -> None:
+    shell = _shell(enabled=True)
+    shell.expect("medialab-backup.sh disable", returncode=EXIT_NO_SNAPSHOT)
+    row = _phase(workspace_root, shell, ScriptedPrompter()).disable()
+    assert row.outcome is Outcome.FAILED
+
+
+def test_a_hung_script_is_a_failed_row_not_a_crash(workspace_root: Path, tmp_path: Path) -> None:
+    shell = _shell()
+    original = shell.run
+
+    def run(args: list[str], *, timeout: float = 0) -> subprocess.CompletedProcess[str]:
+        if "medialab-backup.sh" in args[-1]:
+            raise subprocess.TimeoutExpired(args, timeout)
+        return original(args, timeout=timeout)
+
+    shell.run = run  # type: ignore[method-assign]
+    row = _phase(workspace_root, shell, ScriptedPrompter()).enable(str(tmp_path))
+    assert row.outcome is Outcome.FAILED
+    assert "did not finish" in row.detail
