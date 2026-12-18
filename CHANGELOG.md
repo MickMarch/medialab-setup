@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Optional daily job database backup (MickMarch/medialab#185). Setup asks
+  once, defaulting to off, for an existing folder (Google Drive's `My Drive`
+  is suggested when present) and runs `bin/medialab-backup.sh enable`; the web
+  wizard shows the step with Turn on and Turn off. A step already on is never
+  asked again.
+
 ## [0.6.1] - 2026-12-14
 
 ### Fixed
