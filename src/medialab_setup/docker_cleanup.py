@@ -18,10 +18,11 @@ from medialab_setup.workspace import Workspace
 
 # Enough to rebuild every service without starting over.
 BUILD_CACHE_LIMIT = "5GB"
+# As bin/medialab-versions.sh writes them: `.postN` is N commits after the tag and
+# `.dev0` has local edits on top, so both come after the plain version.
 _VERSION = re.compile(
-    r"(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?:\.(?P<kind>dev|post)(?P<count>\d+))?"
+    r"(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?:\.post(?P<post>\d+))?(?P<edited>\.dev0)?"
 )
-_BEFORE_OR_AFTER = {"dev": -1, None: 0, "post": 1}
 _CACHE_TOTAL = re.compile(r"^Total:\s*(?P<size>\S+)", re.MULTILINE)
 _NOTHING = re.compile(r"0(?:\.0+)?B")
 
@@ -39,14 +40,15 @@ def _order(tag: str) -> _Order | None:
         int(found["major"]),
         int(found["minor"]),
         int(found["patch"]),
-        _BEFORE_OR_AFTER[found["kind"]],
-        int(found["count"] or 0),
+        int(found["post"] or 0),
+        int(found["edited"] is not None),
     )
 
 
 def outdated(tags: list[str], running: str, before: str | None) -> list[str]:
     """The versions to remove. Kept are the running one, the one that ran before the
-    update, and the next older one. Nothing when the running one is not a version."""
+    update, and the next older one, which after a normal update is that same one.
+    Nothing when the running one is not a version."""
     current = _order(running)
     if current is None:
         return []
@@ -77,13 +79,14 @@ def old_images(
 def clean_up(
     shell: Shell,
     workspace: Workspace,
-    running: Versions,
+    find_running: Callable[[], Versions],
     before: Versions,
     note: Note,
     *,
     dry_run: bool = False,
 ) -> None:
     try:
+        running = find_running()
         images = old_images(shell, workspace, running, before)
         if dry_run:
             note(f"Would remove {len(images)} old images and trim the build cache:")

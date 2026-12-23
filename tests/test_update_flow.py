@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -121,7 +122,7 @@ def test_up_to_date_exits_early(workspace_root: Path) -> None:
     ctx = _ctx(workspace_root, _shell(moved=False))
     assert run_update(ctx) is False
     assert UP_TO_DATE in ctx.console.export_text()
-    assert _streamed(ctx) == []
+    assert all(DOCTOR in command for command in _streamed(ctx))
     assert not (workspace_root / ".medialab-setup").exists()
 
 
@@ -481,3 +482,43 @@ def test_the_running_version_comes_from_the_label(workspace_root: Path) -> None:
     ctx = _ctx(workspace_root, shell)
     assert run_update(ctx) is False
     assert UP_TO_DATE in ctx.console.export_text()
+
+
+def test_docker_is_left_alone_when_nothing_moved_but_the_doctor_is_red(
+    workspace_root: Path,
+) -> None:
+    shell = _shell(moved=False)
+    shell.expect_stream(DOCTOR, 1)
+    ctx = _ctx(workspace_root, shell)
+    assert run_update(ctx) is False
+    assert not _cleaned(ctx)
+    assert "old Docker images are kept" in ctx.console.export_text()
+
+
+def test_docker_not_answering_after_a_green_update_is_only_a_warning(
+    workspace_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shell = _shell()
+    ctx = _ctx(workspace_root, shell)
+    answer = shell.run
+
+    def run(args: list[str], **options: float) -> subprocess.CompletedProcess[str]:
+        if args[:2] == ["docker", "compose"] and any(DOCTOR in c for c in _streamed(ctx)):
+            raise subprocess.TimeoutExpired("docker", 1)
+        return answer(args, **options)
+
+    monkeypatch.setattr(shell, "run", run)
+    assert run_update(ctx) is True
+    assert "Docker cleanup did not finish" in ctx.console.export_text()
+
+
+@pytest.mark.parametrize("target", ["v1.3.0", "v1.2.0-3-gabc1234"])
+def test_a_dry_run_lists_what_goes_once_updated(workspace_root: Path, target: str) -> None:
+    shell = _shell()
+    shell.expect(f"describe --tags --always {NEW_SHA}", stdout=f"{target}\n")
+    shell.expect("docker images", stdout="".join(f"medialab/svc-a:1.{n}.0\n" for n in range(3)))
+    ctx = _ctx(workspace_root, shell, dry_run=True)
+    run_update(ctx)
+    text = ctx.console.export_text()
+    assert "Would remove 2 old images" in text
+    assert "medialab/svc-a:1.0.0" in text and "medialab/svc-a:1.1.0" in text

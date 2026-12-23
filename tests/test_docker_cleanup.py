@@ -48,7 +48,7 @@ def _clean(root: Path, shell: FakeShell, **options: bool) -> str:
     notes: list[str] = []
     running = {"svc-a": "1.10.0", "svc-b": "0.3.0"}
     before = {"svc-a": "1.9.0", "svc-b": "0.3.0"}
-    clean_up(shell, Workspace(root), running, before, notes.append, **options)
+    clean_up(shell, Workspace(root), lambda: running, before, notes.append, **options)
     return "\n".join(notes)
 
 
@@ -94,15 +94,25 @@ def test_a_timeout_is_only_a_warning(workspace_root: Path, monkeypatch: pytest.M
     assert "Docker cleanup did not finish" in _clean(workspace_root, shell)
 
 
-TAGS = ["1.0.0", "1.1.0", "1.2.0.dev1", "1.2.0", "1.2.0.post1", "1.3.0", "latest"]
+TAGS = [
+    "1.0.0",
+    "1.1.0",
+    "1.2.0",
+    "1.2.0.dev0",
+    "1.2.0.post1",
+    "1.2.0.post1.dev0",
+    "1.3.0",
+    "latest",
+]
 
 
 @pytest.mark.parametrize(
     ("running", "before", "kept"),
     [
-        ("1.3.0", "1.2.0.post1", {"1.3.0", "1.2.0.post1"}),
-        ("1.3.0", "1.0.0", {"1.3.0", "1.2.0.post1", "1.0.0"}),
-        ("1.3.0", None, {"1.3.0", "1.2.0.post1"}),
+        ("1.3.0", "1.2.0.post1.dev0", {"1.3.0", "1.2.0.post1.dev0"}),
+        ("1.3.0", "1.0.0", {"1.3.0", "1.2.0.post1.dev0", "1.0.0"}),
+        ("1.3.0", None, {"1.3.0", "1.2.0.post1.dev0"}),
+        ("1.2.0.dev0", "1.1.0", {"1.2.0.dev0", "1.2.0", "1.1.0"}),
         ("1.1.0", "1.3.0", {"1.1.0", "1.0.0", "1.3.0"}),
         ("1.0.0", "-", {"1.0.0"}),
         ("dev", "1.0.0", set(TAGS)),

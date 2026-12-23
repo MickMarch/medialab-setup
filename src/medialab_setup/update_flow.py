@@ -33,6 +33,7 @@ from medialab_setup.jellyfin_client import (
 from medialab_setup.prompts import Prompter
 from medialab_setup.scripts import (
     BUILD_SCRIPT,
+    DOCTOR_SCRIPT,
     VERSIONS_FILE,
     ScriptError,
     compose_up_command,
@@ -54,6 +55,8 @@ SNAPSHOT_ROOT_KEY = "root_commit"
 UP_TO_DATE = "up to date"
 IMAGE_TAG_SEPARATOR = ":"
 COMPOSE_RUNNING_STATE = "running"
+# "1.2.0-3-gabc1234" from git is the image tag "1.2.0.post3".
+COMMITS_AFTER_TAG = re.compile(r"-(\d+)-g[0-9a-f]+$")
 VERSION_LABEL = re.compile(r"(?:^|,)org\.opencontainers\.image\.version=(?P<version>[^,]+)")
 
 # Keys retired from a service template (MickMarch/medialab#168). render_env keeps
@@ -342,17 +345,23 @@ def teardown_discover(ctx: UpdateContext, discover_host_dir: str) -> None:
 
 
 def cleanup(ctx: UpdateContext, rows: list[ServiceRow]) -> None:
-    """Only after a green doctor: a rollback needs the images from before."""
+    """Only while the doctor is green: a rollback needs the images from before."""
     ctx.console.rule("cleanup")
+    # A dry run lists what goes once the update has run.
+    planned = {row.service: COMMITS_AFTER_TAG.sub(r".post\1", row.target) for row in rows}
     before = {row.service: row.running for row in rows}
     clean_up(
         ctx.shell,
         ctx.workspace,
-        running_versions(ctx),
+        (lambda: planned) if ctx.options.dry_run else (lambda: running_versions(ctx)),
         before,
         ctx.console.print,
         dry_run=ctx.options.dry_run,
     )
+
+
+def _doctor_is_green(ctx: UpdateContext) -> bool:
+    return ctx.shell.stream(script_command(ctx.shell, ctx.workspace, DOCTOR_SCRIPT)) == 0
 
 
 def run_update(ctx: UpdateContext) -> bool:
@@ -372,7 +381,10 @@ def run_update(ctx: UpdateContext) -> bool:
         if not ctx.options.dry_run:
             ctx.console.rule("teardown")
             teardown_discover(ctx, legacy_discover_host_dir(ctx.workspace.root_env_values()))
-        cleanup(ctx, rows)
+        if ctx.options.dry_run or _doctor_is_green(ctx):
+            cleanup(ctx, rows)
+        else:
+            ctx.console.print("Doctor not green; old Docker images are kept.")
         return False
     stale = [row.service for row in rows if row.stale and not row.moves]
     if stale:

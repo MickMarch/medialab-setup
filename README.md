@@ -52,9 +52,10 @@ remove it by hand (see `docs/host-setup.md` in the workspace).
 
 ## Docker cleanup
 
-After a green doctor, and on an up-to-date run, `update` removes images of the
-services built here that no version needs: it keeps the running one, the one
-before the update and the next older one. It then trims Docker's build cache to
+While the doctor is green, also when there was nothing to update, `update`
+removes old images of the services built here. It keeps the running version and
+the previous one: the version that ran before the update, and the next older
+one if that is different. It then trims Docker's build cache to
 5 GB; that cache is shared with other projects on the computer, whose next build
 may be slower. Images of other projects, tags that are not versions, containers
 and volumes are never touched. A failure is a warning. `update --dry-run` lists
@@ -62,6 +63,9 @@ what would go.
 
 On Windows, Docker keeps the freed space for itself; its disk file shrinks only
 when it is compacted by hand with Docker stopped.
+
+A service counts as up to date when its version matches. After rebuilding the same
+version by hand, run `docker compose up -d` yourself to start the new build.
 
 ## Development
 
