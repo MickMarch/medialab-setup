@@ -80,6 +80,14 @@ class Shell:
             return None
         return response.text if response.is_success else None
 
+    def http_json(self, method: str, url: str, headers: dict[str, str]) -> object | None:
+        """The parsed answer, or None when there is none or it is a refusal."""
+        try:
+            response = httpx.request(method, url, headers=headers, timeout=HTTP_TIMEOUT_SECONDS)
+            return response.json() if response.is_success else None
+        except (httpx.HTTPError, ValueError):
+            return None
+
     def path_exists(self, path: Path) -> bool:
         return path.exists()
 

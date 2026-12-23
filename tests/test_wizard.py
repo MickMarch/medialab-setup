@@ -6,7 +6,9 @@ import pytest
 from fakes import FakeShell
 from fastapi.testclient import TestClient
 from markupsafe import escape
+from pydantic import SecretStr
 
+from medialab_setup.answers import Answers
 from medialab_setup.bindings import ASKED_FIELDS, REQUIRED_FIELDS, required_fields
 from medialab_setup.checks import CheckResult, CredentialChecker
 from medialab_setup.collect import CollectError
@@ -14,6 +16,7 @@ from medialab_setup.envfile import parse_env_values
 from medialab_setup.guides import Check, guide_for
 from medialab_setup.jellyfin_client import JellyfinClient, Library
 from medialab_setup.preflight import JELLYFIN_HEALTH_URL
+from medialab_setup.saved_address import saved_web_address
 from medialab_setup.vpn_config import upload_path
 from medialab_setup.vpn_kind import KIND_FIELD, VpnKind
 from medialab_setup.wizard.app import (
@@ -562,3 +565,23 @@ def test_an_unusable_web_address_is_refused(workspace_root: Path, tmp_path: Path
     page = client.post("/credentials", data=form)
     assert "only works on this PC" in page.text
     assert state.run is None
+
+
+def test_the_saved_web_address_is_shown_and_a_typed_one_is_kept(
+    workspace_root: Path, tmp_path: Path
+) -> None:
+    client, state = _client(workspace_root)
+    key = "gateway-key"
+    (workspace_root / "medialab-orchestrator").mkdir(exist_ok=True)
+    saved = Answers(orchestrator_api_key=SecretStr(key))
+    rows = [{"key": "web_address", "value": "http://192.168.1.77:8081"}]
+    state.shell.json_answers["GET"] = {  # type: ignore[attr-defined]
+        "services": {"medialab-orchestrator": rows}
+    }
+    assert saved_web_address(state.shell, saved) == "http://192.168.1.77:8081"
+    assert saved_web_address(state.shell, Answers()) == ""
+    _enter(client, state)
+    form = {**_full_form(tmp_path / "media"), "web_address": "http://gamingpc.local:8081"}
+    form["web_password"] = ""
+    page = client.post("/credentials", data=form).text
+    assert 'value="http://gamingpc.local:8081"' in page

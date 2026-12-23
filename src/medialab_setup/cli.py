@@ -18,6 +18,7 @@ from medialab_setup.home_network import find_home_network
 from medialab_setup.preflight import PreflightError
 from medialab_setup.prompts import NonInteractiveError, QuestionaryPrompter
 from medialab_setup.report import answers_table, files_table
+from medialab_setup.saved_address import saved_web_address
 from medialab_setup.scripts import ScriptError
 from medialab_setup.setup_flow import (
     LAST_PHASE,
@@ -117,6 +118,7 @@ def plan(
             answers_file=answers,
             interactive=sys.stdin.isatty(),
             find_home=lambda: find_home_network(make_shell()),
+            saved_address=lambda found: saved_web_address(make_shell(), found),
         )
     except (CollectError, NonInteractiveError) as error:
         console.print(f"[red]{error}[/red]")

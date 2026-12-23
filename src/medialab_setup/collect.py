@@ -86,19 +86,21 @@ def collect(
     opener: UrlOpener = open_in_browser,
     bindings: tuple[Binding, ...] = BINDINGS,
     find_home: Callable[[], HomeNetwork | None] = lambda: None,
+    saved_address: Callable[[Answers], str] = lambda _: "",
 ) -> Collected:
     existing = collect_existing(workspace, bindings)
     answers = existing
     if answers_file is not None and answers_file.exists():
         answers = existing.merged_under(read_answers(answers_file))
     answers = with_inferred_kind(answers, workspace.wireguard_config_path)
+    answers, unusable = _without_unusable_address(answers)
     sources: dict[str, Source] = {}
     for name in ASKED_FIELDS:
         if _is_set(existing, name):
             sources[name] = Source.EXISTING
         elif _is_set(answers, name):
             sources[name] = Source.ANSWERS_FILE
-    collected = Collected(answers=answers, sources=sources)
+    collected = Collected(answers=answers, sources=sources, warnings=unusable)
 
     def wanted(name: str) -> bool:
         kind = collected.answers.vpn_credential_kind
@@ -118,6 +120,10 @@ def collect(
             continue
         default = _template_default(workspace, name, bindings)
         if name == WEB_ADDRESS_FIELD:
+            saved = saved_address(collected.answers)
+            if saved and web_address_problem(saved) is None:
+                collected.answers = collected.answers.model_copy(update={name: saved})
+                collected.sources[name] = Source.EXISTING
             home = find_home()
             default = home.web_address if home else default
             if not interactive:
@@ -143,6 +149,15 @@ def collect(
             collected.sources[name] = Source.DEFAULT
     collected.answers = with_vpn_kind(collected.answers).with_generated()
     return collected
+
+
+def _without_unusable_address(answers: Answers) -> tuple[Answers, list[str]]:
+    """One from a file that the gateway would throw away is asked again."""
+    problem = web_address_problem(answers.web_address) if answers.web_address else None
+    if problem is None:
+        return answers, []
+    warning = f"{guide_for(WEB_ADDRESS_FIELD).title}: {answers.web_address} not used, {problem}"
+    return answers.model_copy(update={WEB_ADDRESS_FIELD: None}), [warning]
 
 
 def _take_found(collected: Collected, name: str, value: str) -> None:

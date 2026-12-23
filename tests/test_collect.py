@@ -304,3 +304,19 @@ def test_without_a_terminal_the_found_web_address_is_used(
     )
     assert collected.answers.web_address == address
     assert (collected.sources[WEB_ADDRESS_FIELD] is Source.FOUND) is (home is not None)
+
+
+def test_the_address_saved_in_the_gateway_is_offered_first(workspace_root: Path) -> None:
+    script = _full_script()
+    del script[_title(WEB_ADDRESS_FIELD)]
+    saved = "http://192.168.1.77:8081"
+    collected = _collect(workspace_root, ScriptedPrompter(script), saved_address=lambda _: saved)
+    assert collected.answers.web_address == saved
+
+
+def test_an_unusable_address_in_the_answers_file_is_asked_again(workspace_root: Path) -> None:
+    path = workspace_root / "answers.toml"
+    write_answers(path, Answers(web_address="localhost:8081"), backup_dir=workspace_root / "bk")
+    collected = _collect(workspace_root, ScriptedPrompter(_full_script()), answers_file=path)
+    assert collected.answers.web_address == "http://192.168.1.20:8081"
+    assert any("localhost:8081 not used" in warning for warning in collected.warnings)

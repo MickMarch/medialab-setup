@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import IO, cast
@@ -11,6 +12,7 @@ from rich.console import Console
 
 from medialab_setup.checks import CredentialChecker
 from medialab_setup.collect import CollectError, Mode
+from medialab_setup.home_network import HomeNetwork
 from medialab_setup.jellyfin_client import JellyfinClient
 from medialab_setup.preflight import PreflightError
 from medialab_setup.scripts import ScriptError
@@ -75,6 +77,7 @@ def start_run(
     *,
     in_thread: bool = True,
     make_jellyfin_client: type[JellyfinClient] = JellyfinClient,
+    find_home: Callable[[], HomeNetwork | None] | None = None,
 ) -> Run:
     run = Run()
     run.state = RunState.RUNNING
@@ -91,6 +94,7 @@ def start_run(
             checker=checker,
             console=console,
             make_jellyfin_client=make_jellyfin_client,
+            find_home=find_home,
         )
         try:
             for phase in RUN_PHASES:

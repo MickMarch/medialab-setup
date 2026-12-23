@@ -40,6 +40,19 @@ def test_usable(value: str) -> None:
     assert web_address_problem(value) is None
 
 
-@pytest.mark.parametrize("value", ["localhost", "127.0.0.1:8081", "ftp://x", "http://a/b", "a b"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "localhost",
+        "127.0.0.1:8081",
+        "ftp://x",
+        "http://a/b",
+        "a b",
+        "192.168.1",
+        "192.168.1.999",
+        "192.168.1.20:0",
+        "10.0.0.1:99999",
+    ],
+)
 def test_unusable(value: str) -> None:
     assert web_address_problem(value)

@@ -26,6 +26,7 @@ from medialab_setup.home_network import WEB_ADDRESS_FIELD, HomeNetwork, find_hom
 from medialab_setup.host import HostPhase, HostRow
 from medialab_setup.jellyfin_client import JellyfinClient
 from medialab_setup.preflight import PREREQUISITES, Preflight, Row
+from medialab_setup.saved_address import saved_web_address
 from medialab_setup.shell import Shell
 from medialab_setup.vpn_config import (
     CONFIG_ENCODING,
@@ -122,7 +123,9 @@ def _existing_answers(workspace: Workspace) -> Answers:
     )
 
 
-def field_views(workspace: Workspace, home: HomeNetwork | None = None) -> list[FieldView]:
+def field_views(
+    workspace: Workspace, home: HomeNetwork | None = None, web_address: str = ""
+) -> list[FieldView]:
     existing = _existing_answers(workspace)
     views: list[FieldView] = []
     for name in ASKED_FIELDS:
@@ -137,8 +140,9 @@ def field_views(workspace: Workspace, home: HomeNetwork | None = None) -> list[F
         else:
             state, shown = STATE_SET, value
         hint = ""
-        if name == WEB_ADDRESS_FIELD and home is not None:
-            hint, shown = home.hint, shown or home.web_address
+        if name == WEB_ADDRESS_FIELD:
+            hint = home.hint if home else ""
+            shown = web_address or shown or (home.web_address if home else "")
         kinds = tuple(kind.value for kind in kinds_for(name))
         required = name in REQUIRED_FIELDS or any(
             name in required_for(kind) for kind in kinds_for(name)
@@ -332,7 +336,9 @@ def create_app(state: WizardState) -> FastAPI:
             return render(
                 request,
                 "credentials.html",
-                fields=field_views(state.workspace, state.home),
+                fields=field_views(
+                    state.workspace, state.home, form.get(WEB_ADDRESS_FIELD, "").strip()
+                ),
                 extras=extra_views(state.workspace),
                 errors=errors,
             )
@@ -343,6 +349,7 @@ def create_app(state: WizardState) -> FastAPI:
                 state.checker,
                 form,
                 make_jellyfin_client=state.make_jellyfin_client,
+                find_home=lambda: state.home,
             )
         return RedirectResponse("/run", status_code=HTTPStatus.SEE_OTHER)
 
@@ -474,7 +481,8 @@ def create_app(state: WizardState) -> FastAPI:
 
 def _fields_for(state: WizardState) -> list[FieldView]:
     if not state.fix:
-        return field_views(state.workspace, state.home)
+        saved = saved_web_address(state.shell, _existing_answers(state.workspace))
+        return field_views(state.workspace, state.home, saved)
     views = field_views(state.workspace)
     return [
         FieldView(v.field, v.guide, True, STATE_EMPTY, "") for v in views if v.field == state.fix
