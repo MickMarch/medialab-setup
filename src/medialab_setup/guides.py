@@ -155,7 +155,7 @@ GUIDES: tuple[Guide, ...] = (
             "the address it has now, and save.",
             "To look the address up yourself: run ipconfig and take the IPv4 Address of your "
             "Ethernet or Wi-Fi adapter, not the one of a VPN.",
-            "Change it later in the web UI under Settings, web_address, or by writing "
+            "Change it later in the web UI under Settings, Discord, or by writing "
             "'change the link' to the bot. Never forward the port on your router.",
         ),
         looks_like="http://192.168.1.20:8081",
