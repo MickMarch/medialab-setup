@@ -257,7 +257,7 @@ def run_verify(ctx: SetupContext) -> None:
     if collected and answered and not use_env_web_address(ctx.shell, collected.answers):
         ctx.console.print(
             "[yellow]warning:[/yellow] could not check the web address; if the bot gives another "
-            "link, change it in the web UI under Settings, web_address"
+            "link, change it in the web UI under Settings, Discord"
         )
 
 
