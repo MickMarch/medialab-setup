@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,6 +21,7 @@ from medialab_setup.bindings import (
 )
 from medialab_setup.collect import CollectError
 from medialab_setup.compose_project import ProjectConflict, ensure_project_is_ours
+from medialab_setup.docker_cleanup import clean_up
 from medialab_setup.envfile import EnvTemplate, parse_env_values
 from medialab_setup.generate import collect_existing, render_all, write_all
 from medialab_setup.gitops import DEFAULT_TARGET, MAIN, Git
@@ -52,6 +54,7 @@ SNAPSHOT_ROOT_KEY = "root_commit"
 UP_TO_DATE = "up to date"
 IMAGE_TAG_SEPARATOR = ":"
 COMPOSE_RUNNING_STATE = "running"
+VERSION_LABEL = re.compile(r"(?:^|,)org\.opencontainers\.image\.version=(?P<version>[^,]+)")
 
 # Keys retired from a service template (MickMarch/medialab#168). render_env keeps
 # keys a template dropped and pydantic-settings rejects unknown dotenv keys, so
@@ -136,6 +139,7 @@ class UpdateContext:
 
 
 def running_versions(ctx: UpdateContext) -> dict[str, str]:
+    """From the container's label: its image is a bare id once the tag was rebuilt."""
     completed = ctx.shell.run(
         [
             "docker",
@@ -158,8 +162,9 @@ def running_versions(ctx: UpdateContext) -> dict[str, str]:
         except json.JSONDecodeError:
             continue
         image = str(record.get("Image", ""))
-        _, _, tag = image.rpartition(IMAGE_TAG_SEPARATOR)
-        versions[str(record.get("Service", ""))] = tag
+        label = VERSION_LABEL.search(str(record.get("Labels", "")))
+        version = label["version"] if label else image.rpartition(IMAGE_TAG_SEPARATOR)[2]
+        versions[str(record.get("Service", ""))] = version
     return versions
 
 
@@ -336,6 +341,20 @@ def teardown_discover(ctx: UpdateContext, discover_host_dir: str) -> None:
     report_discover_teardown(client, discover_host_dir, ctx.console.print)
 
 
+def cleanup(ctx: UpdateContext, rows: list[ServiceRow]) -> None:
+    """Only after a green doctor: a rollback needs the images from before."""
+    ctx.console.rule("cleanup")
+    before = {row.service: row.running for row in rows}
+    clean_up(
+        ctx.shell,
+        ctx.workspace,
+        running_versions(ctx),
+        before,
+        ctx.console.print,
+        dry_run=ctx.options.dry_run,
+    )
+
+
 def run_update(ctx: UpdateContext) -> bool:
     """Returns True when something was updated, False when already up to date."""
     ctx.console.rule("check")
@@ -353,6 +372,7 @@ def run_update(ctx: UpdateContext) -> bool:
         if not ctx.options.dry_run:
             ctx.console.rule("teardown")
             teardown_discover(ctx, legacy_discover_host_dir(ctx.workspace.root_env_values()))
+        cleanup(ctx, rows)
         return False
     stale = [row.service for row in rows if row.stale and not row.moves]
     if stale:
@@ -362,6 +382,7 @@ def run_update(ctx: UpdateContext) -> bool:
             "Dry run: would snapshot, fetch, migrate, build, recreate, verify and remove "
             "the retired Discover libraries."
         )
+        cleanup(ctx, rows)
         return True
     ctx.console.rule("snapshot")
     snapshot(ctx)
@@ -380,6 +401,7 @@ def run_update(ctx: UpdateContext) -> bool:
     if wait_for_doctor(ctx.shell, ctx.workspace, ctx.console.print):
         ctx.console.rule("teardown")
         teardown_discover(ctx, discover_host_dir)
+        cleanup(ctx, rows)
         return True
     _restore_or_raise(ctx, "doctor failed after update")
 

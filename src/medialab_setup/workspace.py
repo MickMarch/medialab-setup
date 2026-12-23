@@ -34,6 +34,7 @@ BACKUP_DIR = "backup"
 BACKUP_TIMESTAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 COMPOSE_SERVICES_KEY = "services"
 COMPOSE_BUILD_KEY = "build"
+COMPOSE_IMAGE_KEY = "image"
 COMPOSE_NAME_KEY = "name"
 COMPOSE_PORTS_KEY = "ports"
 PORT_SEPARATOR = ":"
@@ -93,6 +94,14 @@ class Workspace:
 
     def built_services(self) -> list[str]:
         return [name for name, spec in self._services().items() if COMPOSE_BUILD_KEY in spec]
+
+    def built_images(self) -> dict[str, str]:
+        """Image name without its tag, per service built here."""
+        return {
+            name: INTERPOLATION_PATTERN.sub("", str(spec[COMPOSE_IMAGE_KEY])).rpartition(":")[0]
+            for name, spec in self._services().items()
+            if COMPOSE_BUILD_KEY in spec and COMPOSE_IMAGE_KEY in spec
+        }
 
     def root_env_values(self) -> dict[str, str]:
         path = self.root / ENV_FILE

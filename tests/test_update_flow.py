@@ -440,3 +440,44 @@ def test_update_removes_a_stray_config_for_a_native_provider(workspace_root: Pat
     stray.write_text(LEGACY_CONFIG)
     run_update(ctx)
     assert not stray.exists()
+
+
+def _cleaned(ctx: UpdateContext) -> bool:
+    return any("builder prune" in " ".join(run) for run in ctx.shell.runs)  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("moved", [True, False])
+def test_docker_is_cleaned_up_after_a_green_update_or_nothing_to_do(
+    workspace_root: Path, moved: bool
+) -> None:
+    ctx = _ctx(workspace_root, _shell(moved=moved))
+    run_update(ctx)
+    assert _cleaned(ctx)
+
+
+def test_docker_is_left_alone_when_the_update_fails_or_is_a_dry_run(workspace_root: Path) -> None:
+    shell = _shell()
+    shell.expect_stream(DOCTOR, 1)
+    ctx = _ctx(workspace_root, shell)
+    with pytest.raises(RolledBack):
+        run_update(ctx)
+    assert not _cleaned(ctx)
+    dry = _ctx(workspace_root, _shell(), dry_run=True)
+    run_update(dry)
+    assert not _cleaned(dry)
+    assert "Would remove" in dry.console.export_text()
+
+
+def test_the_running_version_comes_from_the_label(workspace_root: Path) -> None:
+    shell = _shell(moved=False)
+    labels = "a=b,org.opencontainers.image.version=1.2.0,com.docker.compose.version=5.6.1"
+    shell.expect(
+        "docker compose",
+        stdout="".join(
+            f'{{"Service": "{name}", "Image": "sha256:0d4b", "Labels": "{labels}"}}\n'
+            for name in ("svc-a", "svc-b")
+        ),
+    )
+    ctx = _ctx(workspace_root, shell)
+    assert run_update(ctx) is False
+    assert UP_TO_DATE in ctx.console.export_text()
