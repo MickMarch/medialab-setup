@@ -62,6 +62,7 @@ files; it never imports a service package.
 - `compose_project.py`: project name resolution (`COMPOSE_PROJECT_NAME` over the file's `name:`) and the ownership guard against another directory's running stack.
 - `gitops.py`: `Git` over `Shell`; only the calls update needs.
 - `update_flow.py`: check table (running / pinned / target), snapshot, ff-only fetch, `.env` migration (drops per-service `REMOVED_KEYS`), apply, verify, Discover teardown, rollback to the snapshot commit and backed-up `.env` files when apply or verify fails.
+- `docker_cleanup.py`: after a green update, remove old version-tagged images of built services (never forced) and trim the build cache; never fails an update.
 - `wizard/`: FastAPI + Jinja + htmx front end over the same phases. `app.py` routes and token guard, `runner.py` background run into a `LineLog`, `prompter.py` the `WebPrompter` answering from the form. Owns no rules: fields, help, checks and phases come from the CLI modules.
 - `credential_check.py`: gateway credential map, daily toast ledger, WinRT toast script with a button opening a generated fix .cmd.
 - `wizard/repair.py`: the `--fix` flow; writes one key, recreates the owning container, polls the gateway until ok.

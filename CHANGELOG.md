@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `update` removes images that earlier updates left behind, keeping the previous version, and trims Docker's build cache (MickMarch/medialab#232).
+
+### Fixed
+
+- `update` no longer calls a current service outdated, and rebuilds it, because Docker shows its image as a bare id (MickMarch/medialab#232).
+
 ## [0.9.0] - 2026-12-23
 
 ### Added
