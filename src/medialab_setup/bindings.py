@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from medialab_setup.home_network import WEB_ADDRESS_FIELD
 from medialab_setup.vpn_kind import (
     ADDRESSES_FIELD,
     CONFIG_PATH_FIELD,
@@ -57,6 +58,7 @@ BINDINGS: tuple[Binding, ...] = (
     Binding(BOT, "DISCORD_TOKEN", "discord_token"),
     Binding(BOT, "DISCORD_GUILD_ID", "discord_guild_id"),
     Binding(ORCHESTRATOR, "DISCORD_NOTIFY_WEBHOOK_URL", "discord_notify_webhook_url"),
+    Binding(ORCHESTRATOR, "WEB_ADDRESS", WEB_ADDRESS_FIELD),
     Binding(WEB, "WEB_PASSWORD", "web_password"),
     Binding(WEB, "WEB_SECRET_KEY", "web_secret_key"),
     Binding(GLUETUN_TARGET, "VPN_SERVICE_PROVIDER", "vpn_service_provider"),
@@ -102,6 +104,7 @@ ASKED_FIELDS: tuple[str, ...] = (
     "discord_guild_id",
     "discord_notify_webhook_url",
     "web_password",
+    WEB_ADDRESS_FIELD,
     # The kind comes first: it decides which of the fields after it are asked.
     KIND_FIELD,
     PROVIDER_FIELD,
@@ -120,8 +123,13 @@ REQUIRED_FIELDS: tuple[str, ...] = (
     "discord_token",
     "discord_guild_id",
     "web_password",
+    WEB_ADDRESS_FIELD,
     KIND_FIELD,
 )
+
+
+# Asked like a required one, but a run with nobody to ask goes on without it.
+NEVER_BLOCKING: frozenset[str] = frozenset({WEB_ADDRESS_FIELD})
 
 
 def required_fields(kind: VpnKind | None) -> tuple[str, ...]:

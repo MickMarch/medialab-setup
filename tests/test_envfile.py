@@ -95,3 +95,27 @@ def test_trailing_comments_survive_render() -> None:
     out = render_env(template, {}, existing={})
     assert out.endswith("# --- alternative block\n# OTHER=1\n")
     assert parse_env_values(out) == {"KEY": ""}
+
+
+OPTIONAL_TEMPLATE = """KEY_A=default-a
+
+# Optional. Where it is.
+# KEY_O=http://example
+KEY_B=b
+"""
+
+
+def test_an_optional_key_is_written_in_its_place_once_it_has_a_value() -> None:
+    template = EnvTemplate.parse(OPTIONAL_TEMPLATE)
+    assert template.keys == ("KEY_A", "KEY_B")
+    assert template.optional_keys == ("KEY_O",)
+    assert render_env(template, {}, existing={}) == OPTIONAL_TEMPLATE
+    filled = OPTIONAL_TEMPLATE.replace("# KEY_O=http://example", "KEY_O=http://mine")
+    assert render_env(template, {"KEY_O": "http://mine"}, existing={}) == filled
+    assert render_env(template, {}, existing={"KEY_O": "http://mine"}) == filled
+
+
+def test_an_optional_key_at_the_end_or_in_the_header() -> None:
+    template = EnvTemplate.parse("# Head.\n# KEY_H=1\n\nKEY_A=a\n# KEY_T=2\n")
+    out = render_env(template, {"KEY_H": "x", "KEY_T": "y"}, existing={})
+    assert parse_env_values(out) == {"KEY_H": "x", "KEY_A": "a", "KEY_T": "y"}

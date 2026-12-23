@@ -16,6 +16,7 @@ from medialab_setup.backup import BackupPhase
 from medialab_setup.checks import CredentialChecker
 from medialab_setup.collect import Collected, CollectError, Mode, collect
 from medialab_setup.generate import render_all, write_all
+from medialab_setup.home_network import find_home_network
 from medialab_setup.host import HostPhase, HostRow
 from medialab_setup.jellyfin_client import (
     JellyfinClient,
@@ -128,6 +129,7 @@ def run_collect(ctx: SetupContext) -> None:
         answers_file=ctx.options.answers_file,
         interactive=ctx.options.interactive,
         opener=ctx.opener,
+        find_home=lambda: find_home_network(ctx.shell),
     )
     ctx.console.print(answers_table(ctx.collected))
     for warning in ctx.collected.warnings:

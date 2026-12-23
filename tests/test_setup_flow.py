@@ -102,6 +102,7 @@ def _ready_shell() -> FakeShell:
 def _ctx(root: Path, media: Path, **options: object) -> SetupContext:
     script = {guide_for(name).title: [f"value-{name}"] for name in REQUIRED_TITLES}
     script[guide_for("media_host_dir").title] = [media.as_posix()]
+    script[guide_for("web_address").title] = ["http://192.168.1.20:8081"]
     return SetupContext(
         workspace=_real_workspace(root),
         options=SetupOptions(**options),  # type: ignore[arg-type]

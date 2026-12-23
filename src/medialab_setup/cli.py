@@ -14,6 +14,7 @@ from medialab_setup.checks import CredentialChecker
 from medialab_setup.collect import CollectError, Mode, collect
 from medialab_setup.generate import render_all
 from medialab_setup.gitops import GitError
+from medialab_setup.home_network import find_home_network
 from medialab_setup.preflight import PreflightError
 from medialab_setup.prompts import NonInteractiveError, QuestionaryPrompter
 from medialab_setup.report import answers_table, files_table
@@ -115,6 +116,7 @@ def plan(
             checker=CredentialChecker(),
             answers_file=answers,
             interactive=sys.stdin.isatty(),
+            find_home=lambda: find_home_network(make_shell()),
         )
     except (CollectError, NonInteractiveError) as error:
         console.print(f"[red]{error}[/red]")
