@@ -103,8 +103,10 @@ GUIDES: tuple[Guide, ...] = (
         url="https://discord.com/developers/applications",
         steps=(
             "Create an application, open its Bot page, and reset the token to reveal it.",
-            "Under Privileged Gateway Intents nothing extra is needed for slash commands.",
-            "Invite the bot to your server with the applications.commands and bot scopes.",
+            "On the same page turn Public Bot off. Privileged Gateway Intents can stay off.",
+            "Invite the bot to your server with the bot scope.",
+            "Once medialab runs, write anything to the bot in a private message, then approve "
+            "yourself in the web UI under Settings, Discord people.",
         ),
         looks_like="three dot-separated base64 groups",
         check=Check.DISCORD,
