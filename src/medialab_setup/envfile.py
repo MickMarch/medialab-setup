@@ -4,6 +4,9 @@ The template is the schema: every key it declares is rendered, in its order,
 with its comments. Values come from the caller, then the existing file, then
 the template default. Keys present in an existing file but not in the template
 are kept at the end under a marker so nothing is silently dropped.
+
+An optional setting is commented out in the template (`# KEY=example`). It is
+written in that place once it has a value.
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ from pathlib import Path
 NOT_IN_TEMPLATE_COMMENT = "# Not in the current .env.example; kept from the previous file."
 COMMENT_PREFIX = "#"
 ASSIGNMENT_PATTERN = re.compile(r"^(?P<key>[A-Za-z_][A-Za-z0-9_]*)=(?P<value>.*)$")
+OPTIONAL_PATTERN = re.compile(r"^#\s?(?P<key>[A-Z][A-Z0-9_]*)=\S*$")
 QUOTE_CHARS = ('"', "'")
 NEEDS_QUOTING = re.compile(r"[\s#]")
 QUOTE = '"'
@@ -80,6 +84,14 @@ class EnvTemplate:
     def keys(self) -> tuple[str, ...]:
         return tuple(entry.key for entry in self.entries)
 
+    @property
+    def optional_keys(self) -> tuple[str, ...]:
+        comments = [*self.leading, *self.trailing]
+        comments += [line for entry in self.entries for line in entry.comments]
+        found = (OPTIONAL_PATTERN.match(line) for line in comments)
+        keys = dict.fromkeys(match["key"] for match in found if match)
+        return tuple(key for key in keys if key not in self.keys)
+
     def default_of(self, key: str) -> str:
         return self._entry(key).default
 
@@ -109,24 +121,39 @@ def parse_env_values(text: str) -> dict[str, str]:
 
 def render_env(template: EnvTemplate, values: dict[str, str], existing: dict[str, str]) -> str:
     """Render the template with `values`, then `existing`, then the template default."""
+    optional = {
+        key: value
+        for key in template.optional_keys
+        if (value := values.get(key, existing.get(key, "")))
+    }
+
+    def filled(comments: tuple[str, ...]) -> list[str]:
+        shown = []
+        for line in comments:
+            match = OPTIONAL_PATTERN.match(line)
+            value = optional.pop(match["key"], None) if match else None
+            shown.append(line if match is None or value is None else _assign(match["key"], value))
+        return shown
+
     lines: list[str] = []
     if template.leading:
-        lines.extend(template.leading)
+        lines.extend(filled(template.leading))
         lines.append("")
     for index, entry in enumerate(template.entries):
         if entry.blank_before and index > 0:
             lines.append("")
-        lines.extend(entry.comments)
+        lines.extend(filled(entry.comments))
         value = values.get(entry.key, existing.get(entry.key, entry.default))
-        lines.append(f"{entry.key}={_quote(value)}")
+        lines.append(_assign(entry.key, value))
     if template.trailing:
         lines.append("")
-        lines.extend(template.trailing)
-    extras = [key for key in existing if key not in template.keys]
+        lines.extend(filled(template.trailing))
+    known = {*template.keys, *template.optional_keys}
+    extras = [key for key in existing if key not in known]
     if extras:
         lines.append("")
         lines.append(NOT_IN_TEMPLATE_COMMENT)
-        lines.extend(f"{key}={_quote(existing[key])}" for key in extras)
+        lines.extend(_assign(key, existing[key]) for key in extras)
     return "\n".join(lines) + "\n"
 
 
@@ -135,6 +162,10 @@ def _unquote(value: str) -> str:
     if len(value) >= QUOTED_MIN_LENGTH and value[0] == value[-1] and value[0] in QUOTE_CHARS:
         return value[1:-1]
     return value
+
+
+def _assign(key: str, value: str) -> str:
+    return f"{key}={_quote(value)}"
 
 
 def _quote(value: str) -> str:

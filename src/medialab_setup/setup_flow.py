@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -14,8 +15,9 @@ from rich.table import Table
 from medialab_setup.answers_file import answers_path, write_answers
 from medialab_setup.backup import BackupPhase
 from medialab_setup.checks import CredentialChecker
-from medialab_setup.collect import Collected, CollectError, Mode, collect
+from medialab_setup.collect import Collected, CollectError, Mode, Source, collect
 from medialab_setup.generate import render_all, write_all
+from medialab_setup.home_network import WEB_ADDRESS_FIELD, HomeNetwork, find_home_network
 from medialab_setup.host import HostPhase, HostRow
 from medialab_setup.jellyfin_client import (
     JellyfinClient,
@@ -27,6 +29,7 @@ from medialab_setup.jellyfin_client import (
 from medialab_setup.preflight import Preflight, PreflightError, PreflightResult, Status
 from medialab_setup.prompts import Prompter, UrlOpener, open_in_browser
 from medialab_setup.report import answers_table, files_table
+from medialab_setup.saved_address import saved_web_address, use_env_web_address
 from medialab_setup.scripts import (
     BUILD_SCRIPT,
     DOCTOR_SCRIPT,
@@ -85,6 +88,7 @@ class SetupContext:
     opener: UrlOpener = open_in_browser
     collected: Collected | None = None
     make_jellyfin_client: type[JellyfinClient] = JellyfinClient
+    find_home: Callable[[], HomeNetwork | None] | None = None
 
 
 def media_folders(media_host_dir: str) -> list[Path]:
@@ -128,6 +132,8 @@ def run_collect(ctx: SetupContext) -> None:
         answers_file=ctx.options.answers_file,
         interactive=ctx.options.interactive,
         opener=ctx.opener,
+        find_home=ctx.find_home or (lambda: find_home_network(ctx.shell)),
+        saved_address=lambda found: saved_web_address(ctx.shell, found),
     )
     ctx.console.print(answers_table(ctx.collected))
     for warning in ctx.collected.warnings:
@@ -246,6 +252,13 @@ def run_verify(ctx: SetupContext) -> None:
         return
     if not wait_for_doctor(ctx.shell, ctx.workspace, ctx.console.print):
         raise VerifyError(f"doctor still failing after {VERIFY_WINDOW_SECONDS} s")
+    collected = ctx.collected
+    answered = collected and collected.sources.get(WEB_ADDRESS_FIELD) is Source.PROMPT
+    if collected and answered and not use_env_web_address(ctx.shell, collected.answers):
+        ctx.console.print(
+            "[yellow]warning:[/yellow] could not check the web address; if the bot gives another "
+            "link, change it in the web UI under Settings, web_address"
+        )
 
 
 PHASE_RUNNERS = {

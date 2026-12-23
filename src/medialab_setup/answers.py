@@ -60,6 +60,9 @@ class Answers(BaseModel):
     discord_notify_webhook_url: SecretStr | None = None
     web_password: SecretStr | None = None
 
+    # Asked, with the address found on this PC filled in.
+    web_address: str | None = None
+
     # Asked: how the VPN provider issues credentials, then that kind's fields.
     vpn_credential_kind: VpnKind | None = None
     vpn_service_provider: str | None = None

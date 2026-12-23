@@ -37,6 +37,11 @@ def _real_workspace(root: Path, tmdb: str = "t") -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def _no_real_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "make_shell", FakeShell)
+
+
 def test_help_lists_tool_name() -> None:
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0

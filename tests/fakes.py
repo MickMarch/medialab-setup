@@ -41,6 +41,8 @@ class FakeShell(Shell):
         self.slept: list[float] = []
         self.elevated_scripts: list[str] = []
         self.compose_ls_json = "[]"
+        self.json_calls: list[tuple[str, str]] = []
+        self.json_answers: dict[str, object] = {}
 
     def which(self, name: str) -> str | None:
         return f"C:/bin/{name}.exe" if name in self.commands else None
@@ -90,6 +92,10 @@ class FakeShell(Shell):
 
     def http_get_text(self, url: str) -> str | None:
         return self.http.get(url)
+
+    def http_json(self, method: str, url: str, headers: dict[str, str]) -> object | None:
+        self.json_calls.append((method, url))
+        return self.json_answers.get(method)
 
     def resolve_host(self, name: str) -> str | None:
         return self.hosts.get(name)

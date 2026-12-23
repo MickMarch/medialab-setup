@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Setup and the wizard ask for the web UI's address at home, filled in with this PC's address, and explain how to reserve it in the router (MickMarch/medialab#230).
+
+### Changed
+
+- An optional setting that a template keeps commented out is written in that place once it has a value, instead of being kept under a marker at the end (MickMarch/medialab#230).
+
 ## [0.8.0] - 2026-12-23
 
 ### Changed

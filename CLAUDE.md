@@ -44,6 +44,8 @@ files; it never imports a service package.
 - `bindings.py`: (target, key) to answers-field table; owners first; `KEY_PAIRS` from `docs/secrets.md`.
 - `generate.py`: collect existing values, render every target, write all.
 - `guides.py`: per asked credential, the console URL, click path, shape and which live check applies.
+- `home_network.py`: this PC's address, router and device address, asked of the physical network card (a VPN would hide it); the web address field and what cannot work as one.
+- `saved_address.py`: the web address saved in the gateway, which wins over the `.env`: setup starts from it, and drops it after `verify` once the operator answered.
 - `vpn_kind.py`: `VpnKind` (WireGuard key, WireGuard file, OpenVPN), the fields and required fields per kind, inference for installs made before kinds.
 - `vpn_config.py`: apply the kind to the answers (protocol, `custom` for a file, unused fields empty) and own `gluetun/wireguard/wg0.conf`: validate, resolve a host-name endpoint, install, remove for other kinds, move the legacy overlay path. Never prints the file.
 - `checks.py`: `CredentialChecker`, read-only TMDB/Jellyfin/Discord calls; offline is a warning.

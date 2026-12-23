@@ -92,6 +92,7 @@ def _config_file(tmp_path: Path, text: str = VALID_CONFIG) -> Path:
 
 def _collect(workspace: Workspace, script: dict[str, list[str]], mode: Mode = Mode.EXPRESS):
     base = {_title(name): [f"value-{name}"] for name in REQUIRED_FIELDS if name != KIND_FIELD}
+    base[_title("web_address")] = ["http://192.168.1.20:8081"]
     prompter = ScriptedPrompter({**base, **script})
     collected = collect(
         workspace,

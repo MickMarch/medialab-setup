@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
+from medialab_setup.home_network import WEB_ADDRESS_FIELD
 from medialab_setup.vpn_kind import (
     ADDRESSES_FIELD,
     CONFIG_PATH_FIELD,
@@ -139,6 +140,26 @@ GUIDES: tuple[Guide, ...] = (
         url=None,
         steps=("Choose a strong password for the browser UI; the cookie secret is generated.",),
         looks_like="any strong passphrase",
+    ),
+    Guide(
+        field=WEB_ADDRESS_FIELD,
+        title="Web UI address at home",
+        url=None,
+        steps=(
+            "The address your phone or TV uses to open the web UI on your home network. Setup "
+            "fills in this PC's address; the Discord bot gives it to the people you approve.",
+            "Your router can give this PC another address later, and the link would stop "
+            "working. Reserve it once: open your router's page, sign in, and find DHCP "
+            "reservation (also called address reservation or static lease), often under LAN.",
+            "Pick this PC from the list of devices, or type its device (MAC) address, give it "
+            "the address it has now, and save.",
+            "To look the address up yourself: run ipconfig and take the IPv4 Address of your "
+            "Ethernet or Wi-Fi adapter, not the one of a VPN.",
+            "Change it later in the web UI under Settings, web_address, or by writing "
+            "'change the link' to the bot. Never forward the port on your router.",
+        ),
+        looks_like="http://192.168.1.20:8081",
+        secret=False,
     ),
     Guide(
         field=KIND_FIELD,

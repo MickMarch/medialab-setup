@@ -282,7 +282,8 @@ def migrate_config(ctx: UpdateContext) -> Table:
         )
         new_values = parse_env_values(rendered[target.name])
         added = [key for key in template.keys if key not in existing]
-        removed = [key for key in existing if key not in template.keys]
+        known = {*template.keys, *template.optional_keys}
+        removed = [key for key in existing if key not in known]
         unresolved.extend(
             f"{target.name}:{key}"
             for key in added

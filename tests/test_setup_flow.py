@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 
 import pytest
 from fakes import FakeShell, ScriptedPrompter
@@ -102,6 +103,7 @@ def _ready_shell() -> FakeShell:
 def _ctx(root: Path, media: Path, **options: object) -> SetupContext:
     script = {guide_for(name).title: [f"value-{name}"] for name in REQUIRED_TITLES}
     script[guide_for("media_host_dir").title] = [media.as_posix()]
+    script[guide_for("web_address").title] = ["http://192.168.1.20:8081"]
     return SetupContext(
         workspace=_real_workspace(root),
         options=SetupOptions(**options),  # type: ignore[arg-type]
@@ -256,3 +258,17 @@ def test_custom_mode_is_threaded_through(workspace_root: Path, tmp_path: Path) -
     assert "medialab-jellyfin: JELLYFIN_HOST" not in ctx.prompter.asked  # type: ignore[attr-defined]
     assert "torrent-downloader: QB_API_KEY" not in ctx.prompter.asked  # type: ignore[attr-defined]
     assert guide_for("timezone").title in ctx.prompter.asked  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("answer", [{"key": "web_address"}, None])
+def test_an_answered_web_address_replaces_the_saved_one(
+    workspace_root: Path, tmp_path: Path, answer: object
+) -> None:
+    ctx = _ctx(workspace_root, tmp_path / "media", skip_host=True)
+    shell = cast(FakeShell, ctx.shell)
+    shell.json_answers["DELETE"] = answer
+    run_setup(ctx)
+    url = "http://127.0.0.1:8000/api/v1/settings/medialab-orchestrator/web_address"
+    assert ("DELETE", url) in shell.json_calls
+    warned = "could not check the web address" in ctx.console.export_text()
+    assert warned is (answer is None)
