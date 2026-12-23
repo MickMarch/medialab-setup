@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
 ### Changed
 
 - The Discord bot guide covers the private bot: no commands scope, Public Bot off, and approving yourself in the web UI (MickMarch/medialab#213).
