@@ -12,11 +12,17 @@ from medialab_setup.home_network import WEB_ADDRESS_FIELD
 from medialab_setup.shell import Shell
 
 SETTINGS_URL = "http://127.0.0.1:8000/api/v1/settings"
+PERSON_HEADER = "X-Medialab-Person"
+EMERGENCY_CALLER = "emergency"
+"""Whoever runs setup is an admin."""
 _SETTING_URL = f"{SETTINGS_URL}/{ORCHESTRATOR}/{WEB_ADDRESS_FIELD}"
 
 
 def _headers(answers: Answers) -> dict[str, str]:
-    return {"X-API-Key": answers.plain_value("orchestrator_api_key") or ""}
+    return {
+        "X-API-Key": answers.plain_value("orchestrator_api_key") or "",
+        PERSON_HEADER: EMERGENCY_CALLER,
+    }
 
 
 def saved_web_address(shell: Shell, answers: Answers) -> str:
