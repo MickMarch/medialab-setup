@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The saved web address can still be dropped now that the gateway asks for whom a change is made (MickMarch/medialab#262).
+
 ## [0.10.1] - 2026-12-23
 
 ### Changed
